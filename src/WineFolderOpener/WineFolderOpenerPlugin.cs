@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
+using System.Reflection;
 using BepInEx;
 using BepInEx.Configuration;
 using BepInEx.Logging;
@@ -22,6 +25,7 @@ namespace WineFolderOpener
         internal static ConfigEntry<bool> SanitizeEnvironment;
         internal static ConfigEntry<string> CustomFileManager;
         internal static ConfigEntry<string> CustomFileManagerArgs;
+        internal static ConfigEntry<bool> VerboseLogging;
         internal static ConfigEntry<KeyboardShortcut> TestOpenFolderShortcut;
 
         private Harmony _harmony;
@@ -66,6 +70,12 @@ namespace WineFolderOpener
                 string.Empty,
                 "Optional arguments template when Launch Method is Custom. Supports {path} (file or folder) and {dir} (folder). Leave empty to pass {path}.");
 
+            VerboseLogging = Config.Bind(
+                "Diagnostics",
+                "Verbose Logging",
+                false,
+                "Log every Process.Start and Application.OpenURL call seen by the plugin (helpful when troubleshooting a specific mod's Open Folder button).");
+
             TestOpenFolderShortcut = Config.Bind(
                 "Testing",
                 "Test Open UserData Hotkey",
@@ -84,6 +94,14 @@ namespace WineFolderOpener
 
             _harmony = new Harmony(GUID);
             ApplyHooks(_harmony);
+        }
+
+        private void Start()
+        {
+            if (_harmony == null || !WineEnvironment.IsWine)
+                return;
+
+            PatchPluginExplorerHelpers(_harmony);
         }
 
         private void Update()
@@ -108,7 +126,37 @@ namespace WineFolderOpener
 
         private static void ApplyHooks(Harmony harmony)
         {
-            // 1. Patch Process.Start(ProcessStartInfo)
+            // 1. Patch Process.Start(string)
+            try
+            {
+                var startFile = AccessTools.Method(typeof(Process), nameof(Process.Start), new[] { typeof(string) });
+                if (startFile != null)
+                {
+                    harmony.Patch(startFile, prefix: new HarmonyMethod(typeof(WineFolderOpenerPlugin), nameof(Prefix_ProcessStartFile)));
+                    Log.LogInfo("Patched System.Diagnostics.Process.Start(string)");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.LogError($"Failed to patch Process.Start(string): {ex}");
+            }
+
+            // 2. Patch Process.Start(string, string)
+            try
+            {
+                var startFileArgs = AccessTools.Method(typeof(Process), nameof(Process.Start), new[] { typeof(string), typeof(string) });
+                if (startFileArgs != null)
+                {
+                    harmony.Patch(startFileArgs, prefix: new HarmonyMethod(typeof(WineFolderOpenerPlugin), nameof(Prefix_ProcessStartFileArgs)));
+                    Log.LogInfo("Patched System.Diagnostics.Process.Start(string, string)");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.LogError($"Failed to patch Process.Start(string, string): {ex}");
+            }
+
+            // 3. Patch Process.Start(ProcessStartInfo)
             try
             {
                 var startStatic = AccessTools.Method(typeof(Process), nameof(Process.Start), new[] { typeof(ProcessStartInfo) });
@@ -123,7 +171,7 @@ namespace WineFolderOpener
                 Log.LogError($"Failed to patch Process.Start(ProcessStartInfo): {ex}");
             }
 
-            // 2. Patch Process.Start() instance method (covers `new Process { StartInfo = ... }.Start()`)
+            // 4. Patch Process.Start() instance method (covers `new Process { StartInfo = ... }.Start()`)
             try
             {
                 var startInstance = AccessTools.Method(typeof(Process), nameof(Process.Start), Type.EmptyTypes);
@@ -138,7 +186,7 @@ namespace WineFolderOpener
                 Log.LogError($"Failed to patch Process.Start(): {ex}");
             }
 
-            // 3. Patch UnityEngine.Application.OpenURL(string)
+            // 5. Patch UnityEngine.Application.OpenURL(string)
             try
             {
                 var openUrl = AccessTools.Method(typeof(Application), nameof(Application.OpenURL), new[] { typeof(string) });
@@ -154,10 +202,210 @@ namespace WineFolderOpener
             }
         }
 
+        /// <summary>
+        /// Some Koikatsu plugins (e.g. KK_Plugins / MaterialEditor / Screencap) call P/Invoke
+        /// shell32!SHOpenFolderAndSelectItems via helper methods like OpenFileInExplorer(string)
+        /// instead of Process.Start. Patch those helpers directly once all plugins are loaded.
+        /// </summary>
+        private static void PatchPluginExplorerHelpers(Harmony harmony)
+        {
+            var helperNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                "OpenFileInExplorer",
+                "OpenFolderInExplorer",
+                "OpenInExplorer",
+                "ShowInExplorer",
+                "RevealInExplorer"
+            };
+
+            var voidPrefix = new HarmonyMethod(typeof(WineFolderOpenerPlugin), nameof(Prefix_ExplorerHelperVoid));
+            var boolPrefix = new HarmonyMethod(typeof(WineFolderOpenerPlugin), nameof(Prefix_ExplorerHelperBool));
+            var selfAsm = typeof(WineFolderOpenerPlugin).Assembly;
+
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (asm == null || asm == selfAsm)
+                    continue;
+
+                string asmName = asm.GetName().Name ?? string.Empty;
+                if (asmName.StartsWith("System", StringComparison.OrdinalIgnoreCase) ||
+                    asmName.StartsWith("Unity", StringComparison.OrdinalIgnoreCase) ||
+                    asmName.StartsWith("Mono", StringComparison.OrdinalIgnoreCase) ||
+                    asmName.Equals("mscorlib", StringComparison.OrdinalIgnoreCase) ||
+                    asmName.StartsWith("BepInEx", StringComparison.OrdinalIgnoreCase) ||
+                    asmName.StartsWith("0Harmony", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                Type[] types;
+                try
+                {
+                    types = asm.GetTypes();
+                }
+                catch (ReflectionTypeLoadException rtle)
+                {
+                    types = rtle.Types;
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (types == null) continue;
+
+                for (int t = 0; t < types.Length; t++)
+                {
+                    var type = types[t];
+                    if (type == null) continue;
+
+                    MethodInfo[] methods;
+                    try
+                    {
+                        methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+
+                    for (int m = 0; m < methods.Length; m++)
+                    {
+                        var method = methods[m];
+                        if (method == null || method.IsAbstract || method.ContainsGenericParameters)
+                            continue;
+                        if (!helperNames.Contains(method.Name))
+                            continue;
+
+                        var ps = method.GetParameters();
+                        if (ps.Length != 1 || ps[0].ParameterType != typeof(string))
+                            continue;
+
+                        try
+                        {
+                            if (method.ReturnType == typeof(void))
+                            {
+                                harmony.Patch(method, prefix: voidPrefix);
+                                Log.LogInfo($"Patched plugin explorer helper: {type.FullName}.{method.Name}(string)");
+                            }
+                            else if (method.ReturnType == typeof(bool))
+                            {
+                                harmony.Patch(method, prefix: boolPrefix);
+                                Log.LogInfo($"Patched plugin explorer helper: {type.FullName}.{method.Name}(string)");
+                            }
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.LogDebug($"Could not patch {type.FullName}.{method.Name}: {ex.Message}");
+                        }
+                    }
+                }
+            }
+        }
+
+        private static bool TryHandleExplorerHelperPath(string path)
+        {
+            if (LinuxFileManagerLauncher.IsInternalLaunch || !EnabledConfig.Value || !WineEnvironment.IsWine)
+                return false;
+
+            if (VerboseLogging.Value)
+                Log.LogInfo($"[Verbose] Explorer helper called: path='{path}'");
+
+            if (WineEnvironment.IsNullOrWhiteSpace(path))
+                return false;
+
+            string cleaned = path.Trim().Trim('"');
+            FolderOpenRequest request = null;
+
+            if (Directory.Exists(cleaned))
+                request = new FolderOpenRequest { WindowsPath = cleaned, SelectFile = false };
+            else if (File.Exists(cleaned))
+                request = new FolderOpenRequest { WindowsPath = cleaned, SelectFile = true };
+            else
+            {
+                try
+                {
+                    string full = Path.GetFullPath(cleaned);
+                    if (Directory.Exists(full))
+                        request = new FolderOpenRequest { WindowsPath = full, SelectFile = false };
+                    else if (File.Exists(full))
+                        request = new FolderOpenRequest { WindowsPath = full, SelectFile = true };
+                }
+                catch { }
+            }
+
+            if (request == null)
+                return false;
+
+            return LinuxFileManagerLauncher.Open(request) != null;
+        }
+
+        private static bool Prefix_ExplorerHelperVoid(string __0)
+        {
+            return !TryHandleExplorerHelperPath(__0);
+        }
+
+        private static bool Prefix_ExplorerHelperBool(string __0, ref bool __result)
+        {
+            if (TryHandleExplorerHelperPath(__0))
+            {
+                __result = true;
+                return false;
+            }
+            return true;
+        }
+
+        private static bool Prefix_ProcessStartFile(string fileName, ref Process __result)
+        {
+            if (LinuxFileManagerLauncher.IsInternalLaunch || !EnabledConfig.Value || !WineEnvironment.IsWine)
+                return true;
+
+            if (VerboseLogging.Value)
+                Log.LogInfo($"[Verbose] Process.Start(string): fileName='{fileName}'");
+
+            var psi = new ProcessStartInfo(fileName);
+            if (!FolderRequestParser.TryParseProcessStart(psi, out var request))
+                return true;
+
+            var launched = LinuxFileManagerLauncher.Open(request);
+            if (launched != null)
+            {
+                __result = launched;
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool Prefix_ProcessStartFileArgs(string fileName, string arguments, ref Process __result)
+        {
+            if (LinuxFileManagerLauncher.IsInternalLaunch || !EnabledConfig.Value || !WineEnvironment.IsWine)
+                return true;
+
+            if (VerboseLogging.Value)
+                Log.LogInfo($"[Verbose] Process.Start(string, string): fileName='{fileName}', args='{arguments}'");
+
+            var psi = new ProcessStartInfo(fileName, arguments);
+            if (!FolderRequestParser.TryParseProcessStart(psi, out var request))
+                return true;
+
+            var launched = LinuxFileManagerLauncher.Open(request);
+            if (launched != null)
+            {
+                __result = launched;
+                return false;
+            }
+
+            return true;
+        }
+
         private static bool Prefix_ProcessStartStatic(ProcessStartInfo startInfo, ref Process __result)
         {
             if (LinuxFileManagerLauncher.IsInternalLaunch || !EnabledConfig.Value || !WineEnvironment.IsWine)
                 return true;
+
+            if (VerboseLogging.Value && startInfo != null)
+                Log.LogInfo($"[Verbose] Process.Start(ProcessStartInfo): fileName='{startInfo.FileName}', args='{startInfo.Arguments}', workDir='{startInfo.WorkingDirectory}', verb='{startInfo.Verb}'");
 
             if (!FolderRequestParser.TryParseProcessStart(startInfo, out var request))
                 return true;
@@ -178,6 +426,9 @@ namespace WineFolderOpener
             if (LinuxFileManagerLauncher.IsInternalLaunch || !EnabledConfig.Value || !WineEnvironment.IsWine || __instance == null)
                 return true;
 
+            if (VerboseLogging.Value && __instance.StartInfo != null)
+                Log.LogInfo($"[Verbose] Process.Start(): fileName='{__instance.StartInfo.FileName}', args='{__instance.StartInfo.Arguments}', workDir='{__instance.StartInfo.WorkingDirectory}', verb='{__instance.StartInfo.Verb}'");
+
             if (!FolderRequestParser.TryParseProcessStart(__instance.StartInfo, out var request))
                 return true;
 
@@ -195,6 +446,9 @@ namespace WineFolderOpener
         {
             if (LinuxFileManagerLauncher.IsInternalLaunch || !EnabledConfig.Value || !WineEnvironment.IsWine)
                 return true;
+
+            if (VerboseLogging.Value)
+                Log.LogInfo($"[Verbose] Application.OpenURL: url='{url}'");
 
             if (!FolderRequestParser.TryParseOpenUrl(url, out var request))
                 return true;

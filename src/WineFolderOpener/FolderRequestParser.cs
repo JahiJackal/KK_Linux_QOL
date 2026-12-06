@@ -45,7 +45,21 @@ namespace WineFolderOpener
             string exeName = SafeGetFileName(rawFile);
             if (IsExplorerBinary(exeName))
             {
-                return TryParseExplorerArguments(args, workDir, out request);
+                if (TryParseExplorerArguments(args, workDir, out request))
+                    return true;
+
+                WineFolderOpenerPlugin.Log.LogWarning($"Saw {exeName} launch but could not resolve a folder/file path (args='{args}', workDir='{workDir}').");
+                return false;
+            }
+
+            // 2b. Combined command in FileName, e.g. Process.Start("explorer.exe \"C:\\path\"")
+            if (WineEnvironment.IsNullOrWhiteSpace(args) && TrySplitExplorerCommand(rawFile, out string embeddedArgs))
+            {
+                if (TryParseExplorerArguments(embeddedArgs, workDir, out request))
+                    return true;
+
+                WineFolderOpenerPlugin.Log.LogWarning($"Saw combined explorer command but could not resolve path (raw='{rawFile}').");
+                return false;
             }
 
             // 3. cmd.exe /c start "" "C:\path\to\folder"
@@ -82,7 +96,18 @@ namespace WineFolderOpener
         {
             request = null;
             if (WineEnvironment.IsNullOrWhiteSpace(args))
+            {
+                if (!WineEnvironment.IsNullOrWhiteSpace(workDir))
+                {
+                    string wd = ResolveMaybeFileUri(workDir, null);
+                    if (!WineEnvironment.IsNullOrWhiteSpace(wd) && Directory.Exists(wd))
+                    {
+                        request = new FolderOpenRequest { WindowsPath = wd, SelectFile = false };
+                        return true;
+                    }
+                }
                 return false;
+            }
 
             string trimmed = args.Trim();
             bool hasSelectFlag = false;
@@ -195,9 +220,17 @@ namespace WineFolderOpener
                 {
                     cur = cur.Substring(2).TrimStart(',', ' ', '\t');
                 }
+                else if (cur.StartsWith("/open", StringComparison.OrdinalIgnoreCase))
+                {
+                    cur = cur.Substring(5).TrimStart(',', ' ', '\t');
+                }
                 else if (cur.StartsWith("/root", StringComparison.OrdinalIgnoreCase))
                 {
                     cur = cur.Substring(5).TrimStart(',', ' ', '\t');
+                }
+                else if (cur.StartsWith("/separate", StringComparison.OrdinalIgnoreCase))
+                {
+                    cur = cur.Substring(9).TrimStart(',', ' ', '\t');
                 }
                 else if (cur[0] == ',')
                 {
@@ -209,6 +242,21 @@ namespace WineFolderOpener
                 }
             }
             return cur;
+        }
+
+        private static bool TrySplitExplorerCommand(string raw, out string embeddedArgs)
+        {
+            embeddedArgs = null;
+            string[] prefixes = { "explorer.exe ", "explorer ", "winefile.exe ", "winefile " };
+            for (int i = 0; i < prefixes.Length; i++)
+            {
+                if (raw.StartsWith(prefixes[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    embeddedArgs = raw.Substring(prefixes[i].Length).Trim();
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static string ExtractFirstPathToken(string s)
