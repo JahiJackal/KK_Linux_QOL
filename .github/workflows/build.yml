@@ -73,10 +73,37 @@ jobs:
           name: KK_Linux_QOL-KK-KKS
           path: dist/out/*
 
-      - name: Publish GitHub Release
+      - name: Publish tagged GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/out/*.zip
           generate_release_notes: true
+          make_latest: true
+
+      - name: Update latest tag
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git tag -f latest "${GITHUB_SHA}"
+          git push -f origin latest
+
+      - name: Publish Latest Build GitHub Release
+        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Build
+          body: |
+            Automated build of **KK_Linux_QOL** for Koikatsu (KK) and Koikatsu Sunshine (KKS) from commit `${{ github.sha }}`.
+
+            **Recommended bundle** (`InGameFilePicker` + `WineFolderOpener`):
+            - Koikatsu (KK): `KK_Linux_QOL_Bundle.zip`
+            - Koikatsu Sunshine (KKS): `KKS_Linux_QOL_Bundle.zip`
+
+            Individual plugin ZIPs are also attached below.
+          files: |
+            dist/out/*.zip
+          make_latest: true
