@@ -1,0 +1,33 @@
+<Project>
+  <PropertyGroup>
+    <TargetFrameworks>net35;net46</TargetFrameworks>
+    <Version>1.0.0</Version>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <DebugType>embedded</DebugType>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+
+  <!-- Koikatsu (KK) — Unity 5.6 / net35 -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net35'">
+    <AssemblyName>KK_$(MSBuildProjectName)</AssemblyName>
+    <DefineConstants>$(DefineConstants);KK</DefineConstants>
+    <OutDir>$(MSBuildThisFileDirectory)bin\$(Configuration)\KK\</OutDir>
+  </PropertyGroup>
+
+  <!-- Koikatsu Sunshine (KKS) — Unity 2019.4 / net46 -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net46'">
+    <AssemblyName>KKS_$(MSBuildProjectName)</AssemblyName>
+    <DefineConstants>$(DefineConstants);KKS</DefineConstants>
+    <OutDir>$(MSBuildThisFileDirectory)bin\$(Configuration)\KKS\</OutDir>
+  </PropertyGroup>
+
+  <!-- Shared BepInEx & Harmony packages for all plugins -->
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Analyzers" Version="1.0.8" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="HarmonyX" Version="2.10.2" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>
