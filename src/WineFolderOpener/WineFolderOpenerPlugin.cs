@@ -203,34 +203,41 @@ namespace WineFolderOpener
         }
 
         /// <summary>
-        /// Some Koikatsu plugins (e.g. KK_Plugins / MaterialEditor / Screencap) call P/Invoke
-        /// shell32!SHOpenFolderAndSelectItems via helper methods like OpenFileInExplorer(string)
-        /// instead of Process.Start. Patch those helpers directly once all plugins are loaded.
+        /// Some Koikatsu plugins (MaterialEditorAPI, KK_Plugins, KoiSkinOverlayX, ClothingFitPreview, etc.)
+        /// call P/Invoke shell32!SHOpenFolderAndSelectItems via static helper methods instead of Process.Start.
+        /// Uses direct Assembly.GetType(name) lookups (never Assembly.GetTypes()) to avoid Mono crashes in CharaStudio.
         /// </summary>
         private static void PatchPluginExplorerHelpers(Harmony harmony)
         {
-            var helperNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            var knownHelpers = new[]
             {
-                "OpenFileInExplorer",
-                "OpenFolderInExplorer",
-                "OpenInExplorer",
-                "ShowInExplorer",
-                "RevealInExplorer"
+                new KeyValuePair<string, string>("MaterialEditorAPI.Utilities", "OpenFileInExplorer"),
+                new KeyValuePair<string, string>("KK_Plugins.CC", "OpenFileInExplorer"),
+                new KeyValuePair<string, string>("KoiSkinOverlayX.Util", "OpenFileInExplorer"),
+                new KeyValuePair<string, string>("ClothingFitPreview.TexturePaintingPanel", "OpenFolderInExplorer"),
+                new KeyValuePair<string, string>("Screencap.ScreenshotManager", "OpenFileInExplorer")
             };
 
             var voidPrefix = new HarmonyMethod(typeof(WineFolderOpenerPlugin), nameof(Prefix_ExplorerHelperVoid));
             var boolPrefix = new HarmonyMethod(typeof(WineFolderOpenerPlugin), nameof(Prefix_ExplorerHelperBool));
             var selfAsm = typeof(WineFolderOpenerPlugin).Assembly;
+            int patchedCount = 0;
+            var patchedNames = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
             {
-                if (asm == null || asm == selfAsm)
+                if (asm == null || asm == selfAsm || asm is System.Reflection.Emit.AssemblyBuilder)
                     continue;
 
-                string asmName = asm.GetName().Name ?? string.Empty;
+                string asmName;
+                try { asmName = asm.GetName().Name ?? string.Empty; }
+                catch { continue; }
+
                 if (asmName.StartsWith("System", StringComparison.OrdinalIgnoreCase) ||
                     asmName.StartsWith("Unity", StringComparison.OrdinalIgnoreCase) ||
                     asmName.StartsWith("Mono", StringComparison.OrdinalIgnoreCase) ||
+                    asmName.StartsWith("Sirenix", StringComparison.OrdinalIgnoreCase) ||
+                    asmName.StartsWith("Assembly-CSharp", StringComparison.OrdinalIgnoreCase) ||
                     asmName.Equals("mscorlib", StringComparison.OrdinalIgnoreCase) ||
                     asmName.StartsWith("BepInEx", StringComparison.OrdinalIgnoreCase) ||
                     asmName.StartsWith("0Harmony", StringComparison.OrdinalIgnoreCase))
@@ -238,68 +245,65 @@ namespace WineFolderOpener
                     continue;
                 }
 
-                Type[] types;
-                try
+                for (int i = 0; i < knownHelpers.Length; i++)
                 {
-                    types = asm.GetTypes();
-                }
-                catch (ReflectionTypeLoadException rtle)
-                {
-                    types = rtle.Types;
-                }
-                catch
-                {
-                    continue;
-                }
-
-                if (types == null) continue;
-
-                for (int t = 0; t < types.Length; t++)
-                {
-                    var type = types[t];
-                    if (type == null) continue;
-
-                    MethodInfo[] methods;
+                    Type type;
                     try
                     {
-                        methods = type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly);
+                        type = asm.GetType(knownHelpers[i].Key, false);
                     }
                     catch
                     {
                         continue;
                     }
 
-                    for (int m = 0; m < methods.Length; m++)
+                    if (type == null) continue;
+
+                    MethodInfo method;
+                    try
                     {
-                        var method = methods[m];
-                        if (method == null || method.IsAbstract || method.ContainsGenericParameters)
-                            continue;
-                        if (!helperNames.Contains(method.Name))
-                            continue;
+                        method = type.GetMethod(
+                            knownHelpers[i].Value,
+                            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.DeclaredOnly,
+                            null,
+                            new[] { typeof(string) },
+                            null);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
 
-                        var ps = method.GetParameters();
-                        if (ps.Length != 1 || ps[0].ParameterType != typeof(string))
-                            continue;
+                    if (method == null || method.IsAbstract || method.ContainsGenericParameters)
+                        continue;
 
-                        try
+                    try
+                    {
+                        if (method.ReturnType == typeof(void))
                         {
-                            if (method.ReturnType == typeof(void))
-                            {
-                                harmony.Patch(method, prefix: voidPrefix);
-                                Log.LogInfo($"Patched plugin explorer helper: {type.FullName}.{method.Name}(string)");
-                            }
-                            else if (method.ReturnType == typeof(bool))
-                            {
-                                harmony.Patch(method, prefix: boolPrefix);
-                                Log.LogInfo($"Patched plugin explorer helper: {type.FullName}.{method.Name}(string)");
-                            }
+                            harmony.Patch(method, prefix: voidPrefix);
+                            patchedCount++;
+                            patchedNames.Add($"{type.FullName}.{method.Name}");
                         }
-                        catch (Exception ex)
+                        else if (method.ReturnType == typeof(bool))
                         {
-                            Log.LogDebug($"Could not patch {type.FullName}.{method.Name}: {ex.Message}");
+                            harmony.Patch(method, prefix: boolPrefix);
+                            patchedCount++;
+                            patchedNames.Add($"{type.FullName}.{method.Name}");
                         }
                     }
+                    catch (Exception ex)
+                    {
+                        Log.LogDebug($"Could not patch {type.FullName}.{method.Name} in {asmName}: {ex.Message}");
+                    }
                 }
+            }
+
+            if (patchedCount > 0)
+            {
+                var summary = new string[patchedNames.Count];
+                patchedNames.CopyTo(summary);
+                Log.LogInfo($"Patched {patchedCount} plugin explorer helper(s): {string.Join(", ", summary)}");
             }
         }
 
