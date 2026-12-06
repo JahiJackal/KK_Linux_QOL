@@ -1,4 +1,4 @@
-name: Build Linux_QOL_Tools (KK & KKS)
+name: Build KK_Linux_QOL (KK & KKS)
 
 on:
   push:
@@ -62,7 +62,7 @@ jobs:
             mkdir -p "${bundle}/BepInEx/plugins"
             cp "bin/Release/${game}/${game}_InGameFilePicker.dll" "${bundle}/BepInEx/plugins/"
             cp "bin/Release/${game}/${game}_WineFolderOpener.dll" "${bundle}/BepInEx/plugins/"
-            (cd "${bundle}" && zip -r "../out/${game}_Linux_QOL_Tools_Bundle.zip" BepInEx)
+            (cd "${bundle}" && zip -r "../out/${game}_Linux_QOL_Bundle.zip" BepInEx)
           done
 
           ls -lh dist/out/
@@ -70,7 +70,7 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: Linux_QOL_Tools-KK-KKS
+          name: KK_Linux_QOL-KK-KKS
           path: dist/out/*
 
       - name: Publish GitHub Release

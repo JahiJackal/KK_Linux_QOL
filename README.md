@@ -1,4 +1,4 @@
-# Linux_QOL_Tools
+# KK_Linux_QOL
 
 A unified suite of **BepInEx 5** quality-of-life plugins for running **Koikatsu (KK)** and **Koikatsu Sunshine (KKS)** (including **CharaStudio**) on **Linux via Wine / Proton** — solving the clunky Wine file dialog and Wine Explorer window issues.
 
@@ -30,7 +30,7 @@ Automatically detects when the game is running under **Wine or Proton** (`ntdll.
 
 ## Recommended Setup
 
-Drop these into `BepInEx/plugins/` (or extract the `*_Linux_QOL_Tools_Bundle.zip` release directly into your game directory):
+Drop these into `BepInEx/plugins/` (or extract the `*_Linux_QOL_Bundle.zip` release directly into your game directory):
 - **Koikatsu (KK)**: `KK_InGameFilePicker.dll` + `KK_WineFolderOpener.dll`
 - **Koikatsu Sunshine (KKS)**: `KKS_InGameFilePicker.dll` + `KKS_WineFolderOpener.dll`
 
