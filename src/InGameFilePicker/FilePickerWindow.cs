@@ -1658,11 +1658,18 @@ namespace InGameFilePicker
             if (!IsOpen || rawPaths == null || rawPaths.Length == 0)
                 return;
 
-            var normalized = rawPaths
-                .Where(p => !Compat.IsNullOrWhiteSpace(p))
-                .Select(p => FileSystemService.NormalizeInputPath(p, _currentDir))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
+            var normalized = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < rawPaths.Length; i++)
+            {
+                var raw = rawPaths[i];
+                if (Compat.IsNullOrWhiteSpace(raw)) continue;
+                var candidate = FileSystemService.NormalizeInputPath(raw, _currentDir);
+                if (!File.Exists(candidate) && !Directory.Exists(candidate) && (File.Exists(raw) || Directory.Exists(raw)))
+                    candidate = raw;
+                if (seen.Add(candidate))
+                    normalized.Add(candidate);
+            }
 
             if (normalized.Count == 0)
                 return;
@@ -1670,6 +1677,9 @@ namespace InGameFilePicker
             var droppedDirs = normalized.Where(Directory.Exists).ToList();
             var droppedFiles = normalized.Where(File.Exists).ToList();
             bool autoAccept = InGameFilePickerPlugin.DragAndDropAutoAccept.Value;
+
+            InGameFilePickerPlugin.Log.LogInfo(
+                $"FilePicker handling drop: {droppedFiles.Count} file(s), {droppedDirs.Count} folder(s), mode={_request.Mode}, autoAccept={autoAccept}");
 
             _statusError = null;
             _pendingOverwritePath = null;

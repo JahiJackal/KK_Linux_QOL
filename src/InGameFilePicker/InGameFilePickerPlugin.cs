@@ -133,9 +133,16 @@ namespace InGameFilePicker
             _pendingRequests.Enqueue(request);
         }
 
-        internal void EnqueueDroppedPaths(string[] paths)
+        internal void DeliverDroppedPaths(string[] paths)
         {
             if (paths == null || paths.Length == 0) return;
+
+            if (IsMainThread && _window != null && _window.IsOpen)
+            {
+                _window.HandleDroppedPaths(paths);
+                return;
+            }
+
             _pendingDrops.Enqueue(paths);
         }
 

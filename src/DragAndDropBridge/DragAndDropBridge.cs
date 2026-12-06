@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx;
+using BepInEx.Bootstrap;
 using BepInEx.Logging;
 using HarmonyLib;
 using KKAPI;
@@ -19,12 +20,27 @@ public class DragBridge : BaseUnityPlugin
     internal static ManualLogSource Log;
     private static Harmony _harmony;
     private static bool _dragAndDropPatched;
+    private static bool _yieldedToFilePicker;
     private static Action<string[]> _pendingCallback;
     private static bool _isWaiting;
+
+    private static bool IsInGameFilePickerLoaded()
+    {
+        return Chainloader.PluginInfos.ContainsKey("com.jahijackal.ingamefilepicker") ||
+               Chainloader.PluginInfos.ContainsKey("com.levi.ingamefilepicker");
+    }
 
     private void Awake()
     {
         Log = Logger;
+
+        if (IsInGameFilePickerLoaded())
+        {
+            _yieldedToFilePicker = true;
+            Log.LogInfo($"{PluginName} v{Version}: InGameFilePicker is already installed (with built-in drag-and-drop). Staying inactive to avoid conflicts.");
+            return;
+        }
+
         Log.LogInfo($"{PluginName} v{Version} is loading...");
 
         _harmony = new Harmony(GUID);
@@ -53,6 +69,19 @@ public class DragBridge : BaseUnityPlugin
 
     private void Start()
     {
+        if (!_yieldedToFilePicker && IsInGameFilePickerLoaded())
+        {
+            _yieldedToFilePicker = true;
+            _harmony?.UnpatchSelf();
+            _harmony = null;
+            _dragAndDropPatched = false;
+            Log.LogInfo($"{PluginName}: Detected InGameFilePicker after startup (which includes built-in drag-and-drop). Unpatching DragAndDropBridge to avoid conflicts.");
+            return;
+        }
+
+        if (_yieldedToFilePicker)
+            return;
+
         // Retry in Start in case DragAndDrop loaded after this plugin
         TryPatchDragAndDrop(logIfMissing: true);
     }

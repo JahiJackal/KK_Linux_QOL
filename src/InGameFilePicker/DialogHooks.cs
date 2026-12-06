@@ -34,7 +34,8 @@ namespace InGameFilePicker
 
                 if (openShow != null)
                 {
-                    _harmony.Patch(openShow, prefix: new HarmonyMethod(typeof(DialogHooks), nameof(Prefix_OpenFileDialog_Show)));
+                    var hm = new HarmonyMethod(typeof(DialogHooks), nameof(Prefix_OpenFileDialog_Show)) { priority = Priority.First };
+                    _harmony.Patch(openShow, prefix: hm);
                     InGameFilePickerPlugin.Log.LogInfo("Patched KKAPI.Utilities.OpenFileDialog.Show");
                 }
                 else
@@ -68,7 +69,8 @@ namespace InGameFilePicker
 
                 if (openShowDialog != null)
                 {
-                    _harmony.Patch(openShowDialog, prefix: new HarmonyMethod(typeof(DialogHooks), nameof(Prefix_OpenFileDialog_ShowDialog)));
+                    var hm = new HarmonyMethod(typeof(DialogHooks), nameof(Prefix_OpenFileDialog_ShowDialog)) { priority = Priority.First };
+                    _harmony.Patch(openShowDialog, prefix: hm);
                     InGameFilePickerPlugin.Log.LogInfo("Patched KKAPI.Utilities.OpenFileDialog.ShowDialog");
                 }
             }
@@ -94,7 +96,8 @@ namespace InGameFilePicker
 
                 if (sysShowDialog != null)
                 {
-                    _harmony.Patch(sysShowDialog, prefix: new HarmonyMethod(typeof(DialogHooks), nameof(Prefix_SystemFileDialog_ShowDialog)));
+                    var hm = new HarmonyMethod(typeof(DialogHooks), nameof(Prefix_SystemFileDialog_ShowDialog)) { priority = Priority.First };
+                    _harmony.Patch(sysShowDialog, prefix: hm);
                     InGameFilePickerPlugin.Log.LogInfo("Patched KKAPI.Utilities.SystemFileDialog.ShowDialog");
                 }
             }
@@ -117,7 +120,8 @@ namespace InGameFilePicker
                 MethodInfo onFiles = AccessTools.Method("DragAndDrop.DragAndDrop:OnFiles");
                 if (onFiles != null)
                 {
-                    _harmony.Patch(onFiles, prefix: new HarmonyMethod(typeof(DialogHooks), nameof(Prefix_DragAndDrop_OnFiles)));
+                    var hm = new HarmonyMethod(typeof(DialogHooks), nameof(Prefix_DragAndDrop_OnFiles)) { priority = Priority.First };
+                    _harmony.Patch(onFiles, prefix: hm);
                     IsDragAndDropHooked = true;
                     InGameFilePickerPlugin.Log.LogInfo("Patched DragAndDrop.DragAndDrop.OnFiles (drag-and-drop enabled in file picker).");
                 }
@@ -154,7 +158,7 @@ namespace InGameFilePicker
                 return true;
 
             InGameFilePickerPlugin.Log.LogInfo($"Caught {aFiles.Count} dropped path(s) while in-game file picker is open: {aFiles[0]}");
-            InGameFilePickerPlugin.Instance.EnqueueDroppedPaths(aFiles.ToArray());
+            InGameFilePickerPlugin.Instance.DeliverDroppedPaths(aFiles.ToArray());
             return false;
         }
 
