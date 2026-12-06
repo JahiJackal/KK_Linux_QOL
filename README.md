@@ -1,13 +1,12 @@
 # KK_Linux_QOL
 
-A unified suite of **BepInEx 5** quality-of-life plugins for running **Koikatsu (KK)** and **Koikatsu Sunshine (KKS)** (including **CharaStudio**) on **Linux via Wine / Proton** — solving the clunky Wine file dialog and Wine Explorer window issues.
-
-One solution builds all 3 plugins for both games into `bin/Release/KK/` and `bin/Release/KKS/`.
+3 plugins I made with the help of AI to improve the experience of using Koikatsu on Linux.
 
 ## Included Plugins
 
 ### 1. `InGameFilePicker` (`KK_InGameFilePicker.dll` / `KKS_InGameFilePicker.dll`)
-Replaces KKAPI file dialogs (`OpenFileDialog.Show`, `OpenFileDialog.ShowDialog`, `SystemFileDialog.ShowDialog`) with a full-featured **in-game IMGUI file browser**.
+This plugin intercepts when the game wants to open a file dialog and instead opens an ingame file browser. Why? Because Wine File Explorer is shit and I thought the AI would be able to make something better than that. For that I feel like it is an improvement.
+
 - Dark modal window with full background input blocking, draggable/resizable frame, Back/Forward/Up history, breadcrumbs, editable path bar (with automatic Linux `/home/...` & `~/...` -> Wine `Z:\` translation), search, bookmarks, `+Folder`, and overwrite prompts.
 - Viewport-virtualized **List View** (sortable, natural alphanumeric sorting) and **Thumbnail Grid View**.
 - Async image/card thumbnail & preview pane with a Koikatsu-aware PNG `IEND` chunk reader (loads huge character/scene cards instantly) plus text & folder previews.
@@ -16,12 +15,13 @@ Replaces KKAPI file dialogs (`OpenFileDialog.Show`, `OpenFileDialog.ShowDialog`,
 - Requires: `KKAPI` (for KK) or `KKSAPI` (for KKS).
 
 ### 2. `DragAndDropBridge` (`KK_DragAndDropBridge.dll` / `KKS_DragAndDropBridge.dll`)
-A minimalist alternative to `InGameFilePicker`: intercepts `KKAPI.Utilities.OpenFileDialog.Show`, shows a simple `"DRAG AND DROP FILE NOW"` overlay (`ESC` / `Space` to cancel), and forwards files dropped via the `DragAndDrop` mod straight to the calling plugin.
+This was my first plugin to fix the issue above, and it enables you to drag and drop into any time Koikatsu expects a file, if a file dialog would be opened, you can drag and drop a file into it. You don't need the above plugin to use it, and this one can be used on Windows.
 - Use **either** `InGameFilePicker` **or** `DragAndDropBridge` (not both at the same time — `InGameFilePicker` already includes drag-and-drop).
 - Requires: `KKAPI` / `KKSAPI` and the `DragAndDrop` mod.
 
 ### 3. `WineFolderOpener` (`KK_WineFolderOpener.dll` / `KKS_WineFolderOpener.dll`)
-Automatically detects when the game is running under **Wine or Proton** (`ntdll.dll!wine_get_version`) and intercepts folder-open calls (`explorer.exe`, `winefile.exe`, `Process.Start` on folders, `cmd /c start` on folders, `Application.OpenURL` on local folders) to open your **native Linux file manager** instead of Wine Explorer.
+This one detects if the game is running on wine and when the game wants to open a folder, or show where a file is, it will instead open the respective native Linux File Manager instead, making the experience seem much more native.
+
 - Translates Windows paths to native Linux paths using `kernel32.dll!wine_get_unix_file_name` (UTF-8 safe).
 - Strips Steam Runtime / Proton `LD_LIBRARY_PATH` & `LD_PRELOAD` vars via `/usr/bin/env` so host Qt/GTK file managers (Dolphin, Nautilus, Thunar, Nemo, etc.) don't crash.
 - Supports highlighting exact files (`/select,<file>`) via FreeDesktop D-Bus `org.freedesktop.FileManager1.ShowItems`, with automatic fallback to `xdg-open`.
