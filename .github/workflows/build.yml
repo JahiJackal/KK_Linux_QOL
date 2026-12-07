@@ -118,12 +118,14 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: [build-plugins, build-launcher]
-    if: github.event_name != 'pull_request'
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Download plugin artifacts
         uses: actions/download-artifact@v4
@@ -137,42 +139,57 @@ jobs:
           name: KoikatsuLauncher-Linux-x86_64
           path: release-assets
 
+      - name: Build release notes
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess
+
+          tag = os.environ["GITHUB_REF_NAME"]
+          ver = tag.lstrip("v")
+          section = ""
+
+          if os.path.exists("CHANGELOG.md"):
+              text = open("CHANGELOG.md", encoding="utf-8").read()
+              m = re.search(rf"^##\s+\[?v?{re.escape(ver)}\]?.*$", text, re.M)
+              if m:
+                  start = m.end()
+                  nxt = re.search(r"^##\s+", text[start:], re.M)
+                  section = (text[start:start + nxt.start()] if nxt else text[start:]).strip()
+
+          if not section:
+              tags = subprocess.check_output(
+                  ["git", "tag", "--sort=-v:refname", "--list", "v*"],
+                  text=True,
+              ).splitlines()
+              prev_tag = next((t for t in tags if t != tag), None)
+              rev_range = f"{prev_tag}..{tag}" if prev_tag else tag
+              commits = subprocess.check_output(
+                  ["git", "log", rev_range, "--no-merges", "--pretty=format:- %s"],
+                  text=True,
+              ).strip()
+              section = "### Changes\n" + (commits if commits else f"- Release {tag}")
+
+          downloads = (
+              "### Downloads\n"
+              "- **Koikatsu Linux Launcher** (drop into your Koikatsu folder): `KoikatsuLauncher-x86_64.AppImage`\n"
+              "- **Koikatsu (KK) Plugins**: `KK_Linux_QOL.zip` *(extract `BepInEx/` into your game folder; optional alternative pickers are inside `Optional_Alternative_FilePickers/`)*\n"
+              "- **Koikatsu Sunshine (KKS) Plugins**: `KKS_Linux_QOL.zip` *(extract `BepInEx/` into your game folder; optional alternative pickers are inside `Optional_Alternative_FilePickers/`)*\n"
+          )
+
+          body = f"{section}\n\n{downloads}"
+          with open("release-body.md", "w", encoding="utf-8") as f:
+              f.write(body)
+          print(body)
+          PY
+
       - name: List release assets
         run: ls -lh release-assets/
 
-      - name: Publish tagged GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publish versioned GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            release-assets/*.zip
-            release-assets/*.AppImage
-          generate_release_notes: true
-          make_latest: true
-
-      - name: Update latest tag
-        if: '!startsWith(github.ref, ''refs/tags/v'')'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag -f latest "${GITHUB_SHA}"
-          git push -f origin latest
-
-      - name: Publish Latest Build GitHub Release
-        if: '!startsWith(github.ref, ''refs/tags/v'')'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: Latest Build
-          body: |
-            Automated build of **KK_Linux_QOL** (Koikatsu Linux Launcher + KK/KKS BepInEx plugins) from commit `${{ github.sha }}`.
-
-            **Koikatsu Linux Launcher (drop into your Koikatsu folder):**
-            - `KoikatsuLauncher-x86_64.AppImage`
-
-            **BepInEx Plugin Packs** (extract `BepInEx/` into your game folder for the recommended `WineFilePicker` + `WineFolderOpener` setup; alternative pickers are included inside `Optional_Alternative_FilePickers/`):
-            - Koikatsu (KK): `KK_Linux_QOL.zip`
-            - Koikatsu Sunshine (KKS): `KKS_Linux_QOL.zip`
+          name: ${{ github.ref_name }}
+          body_path: release-body.md
           files: |
             release-assets/*.zip
             release-assets/*.AppImage
