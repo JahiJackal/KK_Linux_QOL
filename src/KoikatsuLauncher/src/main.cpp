@@ -5,14 +5,34 @@
 #include "WineManager.h"
 
 #include <QApplication>
+#include <QComboBox>
 #include <QCommandLineParser>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QFileInfo>
 #include <QMessageBox>
 #include <QProcess>
+#include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTextStream>
+
+// Prevent mouse-wheel scrolling over dropdowns/spinboxes from accidentally changing settings
+class NoWheelComboSpinFilter : public QObject {
+public:
+    using QObject::QObject;
+
+protected:
+    bool eventFilter(QObject* obj, QEvent* event) override {
+        if (event->type() == QEvent::Wheel) {
+            if (qobject_cast<QComboBox*>(obj) || qobject_cast<QSpinBox*>(obj)) {
+                event->ignore();
+                return true;
+            }
+        }
+        return QObject::eventFilter(obj, event);
+    }
+};
 
 static int runSelfTests() {
     QTextStream out(stdout);
@@ -180,6 +200,8 @@ int main(int argc, char* argv[]) {
     }
 
     QApplication app(argc, argv);
+    NoWheelComboSpinFilter wheelFilter(&app);
+    app.installEventFilter(&wheelFilter);
     app.setApplicationName(QStringLiteral("KoikatsuLauncher"));
     app.setApplicationDisplayName(QStringLiteral("Koikatsu Linux Launcher"));
     app.setOrganizationName(QStringLiteral("KoikatsuLinuxQOL"));
