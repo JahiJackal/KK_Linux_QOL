@@ -32,6 +32,7 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QSpinBox>
+#include <QStandardPaths>
 #include <QStyle>
 #include <QTabWidget>
 #include <QTimer>
@@ -134,11 +135,13 @@ void MainWindow::buildUi() {
 
     m_tabs = new QTabWidget(root);
     m_tabs->addTab(buildLaunchTab(), QStringLiteral("Launch"));
-    m_tabs->addTab(buildSettingsTab(), QStringLiteral("Settings"));
+    m_tabs->addTab(buildFoldersTab(), QStringLiteral("Folders"));
+    m_settingsTab = buildSettingsTab();
+    m_tabs->addTab(m_settingsTab, QStringLiteral("Settings"));
 
     // Grow window gently when switching into Settings if it's currently very compact
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int idx) {
-        if (idx == 1 && (width() < 660 || height() < 600)) {
+        if (m_tabs->widget(idx) == m_settingsTab && (width() < 660 || height() < 600)) {
             resize(std::max(width(), 680), std::max(height(), 620));
         }
     });
@@ -344,6 +347,86 @@ QWidget* MainWindow::buildLaunchTab() {
     layout->addWidget(m_launchKKManagerBtn);
 
     return page;
+}
+
+QWidget* MainWindow::buildFoldersTab() {
+    auto* scroll = new QScrollArea();
+    scroll->setWidgetResizable(true);
+
+    auto* page = new QWidget();
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 6, 4, 4);
+    layout->setSpacing(12);
+
+    auto addFolderCard = [&](const QString& sectionTitle, const QList<QPair<QString, QString>>& entries) {
+        auto* card = new QFrame(page);
+        card->setObjectName(QStringLiteral("card"));
+        auto* cLayout = new QVBoxLayout(card);
+        cLayout->setContentsMargins(14, 12, 14, 14);
+        cLayout->setSpacing(10);
+
+        auto* sec = new QLabel(sectionTitle, card);
+        sec->setObjectName(QStringLiteral("sectionTitle"));
+        cLayout->addWidget(sec);
+
+        auto* grid = new QGridLayout();
+        grid->setHorizontalSpacing(10);
+        grid->setVerticalSpacing(8);
+        grid->setColumnStretch(0, 1);
+        grid->setColumnStretch(1, 1);
+
+        for (int i = 0; i < entries.size(); ++i) {
+            const QString& label = entries[i].first;
+            const QString& relPath = entries[i].second;
+
+            auto* btn = new QPushButton(label, card);
+            btn->setObjectName(QStringLiteral("folderBtn"));
+            btn->setMinimumHeight(40);
+            connect(btn, &QPushButton::clicked, this, [this, relPath]() {
+                if (relPath == QStringLiteral("$PREFIX")) {
+                    openPathInHost(m_config.effectiveWinePrefix());
+                } else if (relPath == QStringLiteral("$BEPLOG")) {
+                    openBepInExLog();
+                } else if (!m_game.directory.isEmpty()) {
+                    const QString target = relPath.isEmpty() ? m_game.directory : QDir(m_game.directory).filePath(relPath);
+                    openPathInHost(target);
+                }
+            });
+
+            m_folderShortcuts.append({btn, relPath});
+            grid->addWidget(btn, i / 2, i % 2);
+        }
+
+        cLayout->addLayout(grid);
+        layout->addWidget(card);
+    };
+
+    addFolderCard(QStringLiteral("SCENES, CHARACTERS & MEDIA"), {
+        {QStringLiteral("🎬  Studio Scenes"), QStringLiteral("UserData/studio/scene")},
+        {QStringLiteral("👤  Characters (All)"), QStringLiteral("UserData/chara")},
+        {QStringLiteral("👩  Female Characters"), QStringLiteral("UserData/chara/female")},
+        {QStringLiteral("👨  Male Characters"), QStringLiteral("UserData/chara/male")},
+        {QStringLiteral("👗  Coordinates / Outfits"), QStringLiteral("UserData/coordinate")},
+        {QStringLiteral("📸  Screenshots"), QStringLiteral("UserData/cap")}
+    });
+
+    addFolderCard(QStringLiteral("PLUGINS & MODS"), {
+        {QStringLiteral("🧩  Plugins"), QStringLiteral("BepInEx/plugins")},
+        {QStringLiteral("📦  Mods (Zipmods)"), QStringLiteral("mods")},
+        {QStringLiteral("⚙️  BepInEx Config"), QStringLiteral("BepInEx/config")},
+        {QStringLiteral("🎨  Overlays"), QStringLiteral("UserData/Overlays")}
+    });
+
+    addFolderCard(QStringLiteral("GAME & SYSTEM"), {
+        {QStringLiteral("📁  Koikatsu Root"), QString()},
+        {QStringLiteral("📂  UserData"), QStringLiteral("UserData")},
+        {QStringLiteral("🍷  Wine Prefix"), QStringLiteral("$PREFIX")},
+        {QStringLiteral("📄  BepInEx Log"), QStringLiteral("$BEPLOG")}
+    });
+
+    layout->addStretch();
+    scroll->setWidget(page);
+    return scroll;
 }
 
 QWidget* MainWindow::buildSettingsTab() {
@@ -1277,6 +1360,25 @@ void MainWindow::refreshEnvironmentStatus() {
     m_mangoHudCheck->setText(m_wineStatus.mangoHudFound
                                  ? QStringLiteral("Use MangoHud")
                                  : QStringLiteral("Use MangoHud (not installed)"));
+
+    refreshFolderButtons();
+}
+
+void MainWindow::refreshFolderButtons() {
+    for (const FolderShortcut& item : m_folderShortcuts) {
+        QString fullPath;
+        if (item.relativePath == QStringLiteral("$PREFIX")) {
+            fullPath = m_config.effectiveWinePrefix();
+        } else if (item.relativePath == QStringLiteral("$BEPLOG")) {
+            fullPath = m_game.directory.isEmpty() ? QString() : QDir(m_game.directory).filePath(QStringLiteral("BepInEx/LogOutput.log"));
+        } else if (!m_game.directory.isEmpty()) {
+            fullPath = item.relativePath.isEmpty() ? m_game.directory : QDir(m_game.directory).filePath(item.relativePath);
+        }
+
+        const bool exists = !fullPath.isEmpty() && QFileInfo::exists(fullPath);
+        item.button->setEnabled(exists);
+        item.button->setToolTip(exists ? fullPath : QStringLiteral("Not found: %1").arg(fullPath.isEmpty() ? item.relativePath : fullPath));
+    }
 }
 
 void MainWindow::launchTarget(const QString& targetLabel, const QString& exePath) {
@@ -1467,9 +1569,26 @@ void MainWindow::openWineCfg() {
     proc.startDetached();
 }
 
+void MainWindow::openPathInHost(const QString& path) {
+    if (path.isEmpty() || !QFileInfo::exists(path)) {
+        return;
+    }
+    const QString xdgOpen = QStandardPaths::findExecutable(QStringLiteral("xdg-open"));
+    if (!xdgOpen.isEmpty()) {
+        QProcess proc;
+        proc.setProgram(xdgOpen);
+        proc.setArguments({path});
+        proc.setProcessEnvironment(WineManager::cleanHostEnvironment());
+        if (proc.startDetached()) {
+            return;
+        }
+    }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+}
+
 void MainWindow::openGameFolder() {
     if (!m_game.directory.isEmpty()) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(m_game.directory));
+        openPathInHost(m_game.directory);
     }
 }
 
@@ -1477,7 +1596,7 @@ void MainWindow::openBepInExLog() {
     if (m_game.directory.isEmpty()) return;
     const QString logPath = QDir(m_game.directory).filePath(QStringLiteral("BepInEx/LogOutput.log"));
     if (QFileInfo::exists(logPath)) {
-        QDesktopServices::openUrl(QUrl::fromLocalFile(logPath));
+        openPathInHost(logPath);
     } else {
         QMessageBox::information(this, QStringLiteral("Log Not Found"), QStringLiteral("BepInEx/LogOutput.log does not exist yet in this folder."));
     }

@@ -39,6 +39,7 @@ private:
 
     void buildUi();
     QWidget* buildLaunchTab();
+    QWidget* buildFoldersTab();
     QWidget* buildSettingsTab();
     QWidget* buildGeneralSettingsPage();
     QWidget* buildSetupPage();
@@ -53,6 +54,7 @@ private:
     void syncUiFromConfig();
     void syncConfigFromUi();
     void refreshEnvironmentStatus();
+    void refreshFolderButtons();
 
     void selectPresetForResolution(int w, int h);
     void applyWindowMode(WindowMode mode);
@@ -66,7 +68,13 @@ private:
     void openWineCfg();
     void openGameFolder();
     void openBepInExLog();
+    void openPathInHost(const QString& path);
     void appendRuntimeLog(const QString& line);
+
+    struct FolderShortcut {
+        QPushButton* button = nullptr;
+        QString relativePath; // empty = game root; "$PREFIX" = wine prefix; "$BEPLOG" = BepInEx/LogOutput.log
+    };
 
     WineManager* m_wineManager = nullptr;
     GameInstallation m_game;
@@ -77,7 +85,9 @@ private:
 
     // Main tabs & Settings sub-tabs
     QTabWidget* m_tabs = nullptr;
+    QWidget* m_settingsTab = nullptr;
     QTabWidget* m_settingsTabs = nullptr;
+    QList<FolderShortcut> m_folderShortcuts;
 
     // Launch tab (minimalist primary view)
     QLabel* m_iconLabel = nullptr;

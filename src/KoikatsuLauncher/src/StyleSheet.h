@@ -302,6 +302,33 @@ QPushButton#launchUtilityBtn:pressed {
     background-color: #1a2130;
 }
 
+QPushButton#folderBtn {
+    background-color: #161b28;
+    border: 1px solid #2b354d;
+    color: #e4eaf7;
+    border-radius: 9px;
+    padding: 10px 14px;
+    text-align: left;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+QPushButton#folderBtn:hover {
+    background-color: #21293d;
+    border-color: #4f6ca3;
+    color: #ffffff;
+}
+
+QPushButton#folderBtn:pressed {
+    background-color: #131722;
+}
+
+QPushButton#folderBtn:disabled {
+    background-color: #141822;
+    border-color: #202636;
+    color: #545e73;
+}
+
 QPushButton#setupPrimaryBtn {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #10b981, stop:1 #059669);
     border: 1px solid #34d399;
