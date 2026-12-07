@@ -5,14 +5,14 @@
       <stop offset="52%" stop-color="#171b30"/>
       <stop offset="100%" stop-color="#101726"/>
     </linearGradient>
-    <radialGradient id="backGlow" cx="62%" cy="44%" r="50%">
-      <stop offset="0%" stop-color="#ff4d94" stop-opacity="0.45"/>
+    <radialGradient id="backGlow" cx="58%" cy="44%" r="50%">
+      <stop offset="0%" stop-color="#ff4d94" stop-opacity="0.44"/>
       <stop offset="55%" stop-color="#8b5cf6" stop-opacity="0.16"/>
       <stop offset="100%" stop-color="#101726" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="silGrad" x1="20%" y1="8%" x2="88%" y2="96%">
+    <linearGradient id="silGrad" x1="22%" y1="10%" x2="86%" y2="96%">
       <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="62%" stop-color="#ffe2f1"/>
+      <stop offset="60%" stop-color="#ffe2f1"/>
       <stop offset="100%" stop-color="#f9a8d4"/>
     </linearGradient>
     <linearGradient id="hairAccent" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -24,64 +24,66 @@
       <stop offset="50%" stop-color="#c084fc"/>
       <stop offset="100%" stop-color="#38bdf8"/>
     </linearGradient>
-    <clipPath id="cardClip">
-      <rect x="9.5" y="9.5" width="109" height="109" rx="24.5"/>
-    </clipPath>
   </defs>
 
   <!-- Squircle background -->
   <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bg)"/>
   <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#backGlow)"/>
 
-  <g clip-path="url(#cardClip)">
-    <!-- Soft layered flowing back-hair waves (kept cleanly inside rounded squircle) -->
-    <path d="M46 42
-             C32 45 21 59 19 78
-             C18 90 21 101 23 111
-             C31 108 36 101 38 92
-             C38 102 40 109 44 114
-             C50 108 52 98 51 86
-             L54 58 Z"
-          fill="url(#hairAccent)" opacity="0.52"/>
+  <!-- Soft translucent back-wave of ponytail (creates airy layered depth) -->
+  <path d="M51 44
+           C36 45 25 56 22 73
+           C20 85 21 97 19 107
+           C28 104 35 96 39 85
+           C39 95 41 103 44 109
+           C50 101 53 90 52 77
+           C52 65 53 54 55 46 Z"
+        fill="url(#hairAccent)" opacity="0.50"/>
 
-    <!-- Pure Anime Girl Side-Profile Bust Silhouette (long graceful ponytail + delicate face + slender neck) -->
-    <path d="M62 21
-             C64.5 16.5 70.5 16 74.5 19
-             C71 19.2 68.8 20.5 67.6 22.8
-             C79 23.5 89 31 93.5 43
-             C95.5 48.2 96 53.5 95 57.5
-             C93 53 90.2 49.5 87 47.5
-             C89.5 52.5 90.2 57.2 89.2 61
-             C91.2 63.8 93.2 66.5 95.6 69.0
-             C96.3 69.8 95.8 71.0 94.1 71.5
-             C92.8 71.9 92.2 72.6 92.1 73.5
-             C93.2 74.3 93.0 75.5 91.7 76.2
-             C92.3 77.3 91.8 78.7 90.4 79.6
-             C88.8 83.8 84.5 86.8 77.8 87.2
-             C76.2 91.8 76.5 96.8 80.5 101.2
-             C87.5 105.5 93.5 111.5 96.5 118.5
-             L44.5 118.5
-             C47.8 111 54.5 105 63.5 101.2
-             C65.8 97 66.0 91.8 63.8 86.5
-             C60.5 84.2 57.5 81 55.2 77
-             C53.2 88.5 48.5 98.5 39.5 107.5
-             C35.5 111.5 30 114.5 23.5 115.5
-             C30.5 108.5 34.5 99.5 35.2 88.5
-             C31.2 94.5 25.5 98.8 18.5 100.5
-             C24.5 92.5 27.5 82.5 27.8 71.5
-             C28.2 56.5 34.5 46.5 45.5 42.5
-             C43.5 40 43.2 36.8 45.2 34.2
-             C49.5 26.8 55.5 22.5 62 21 Z"
-          fill="url(#silGrad)"/>
+  <!-- Ultra-refined Anime Girl Side-Profile Silhouette -->
+  <path d="M68 23
+           C70.5 18 76.5 17.5 80 20.5
+           C76.8 20.8 74.8 22.0 73.8 24.2
+           C83.5 25.5 91.5 32.5 94.8 43.2
+           C96.2 47.6 96.6 51.8 95.8 55.2
+           C94.0 51.2 91.8 48.2 89.2 46.5
+           C91.2 50.6 92.2 54.8 92.0 58.6
+           C90.6 56.2 89.2 54.4 87.6 53.2
+           C89.0 56.6 89.4 59.8 89.2 62.6
+           C90.2 63.1 91.0 63.3 91.7 62.9
+           C90.9 64.1 89.9 64.7 89.4 65.4
+           C90.2 66.8 91.1 67.9 91.4 68.7
+           C91.6 69.3 91.0 69.8 89.9 70.1
+           C89.3 70.3 89.0 70.8 89.1 71.5
+           C90.0 72.1 89.9 73.1 89.0 73.7
+           C89.6 74.4 89.4 75.4 88.5 76.0
+           C88.3 77.8 87.7 79.8 86.2 81.4
+           C84.8 82.8 82.8 83.2 80.5 82.9
+           C78.2 82.6 75.8 82.0 74.0 81.2
+           C73.6 87.2 74.8 94.8 79.2 100.8
+           C86.2 104.2 93.2 109.2 98.5 118.5
+           L46.5 118.5
+           C51.0 109.5 57.5 104.2 65.5 100.6
+           C67.6 95.2 67.4 88.0 64.8 80.2
+           C61.8 77.6 59.8 74.2 58.8 70.0
+           C57.8 73.4 56.2 76.2 54.2 78.2
+           C55.4 72.5 55.6 65.8 55.0 58.6
+           C52.5 65.8 50.0 74.2 46.2 82.2
+           C41.5 92.2 35.0 101.2 25.0 108.5
+           C31.0 99.8 34.2 90.2 34.8 79.5
+           C30.8 85.8 25.5 90.4 19.2 92.5
+           C24.8 84.2 27.6 74.5 28.4 63.8
+           C29.4 51.0 37.8 43.2 50.2 42.2
+           C51.5 31.8 58.8 24.4 68 23 Z"
+        fill="url(#silGrad)"/>
 
-    <!-- Subtle sleek ribbon bow silhouette at the high ponytail tie -->
-    <path d="M44.5 41.5
-             C38 35 32 34 29 38.5
-             C33 41 38 42.5 43.5 43.5
-             C37 45.5 32 49.5 30 54.5
-             C35.5 53 40.5 49 45 44.5 Z"
-          fill="url(#hairAccent)"/>
-  </g>
+  <!-- Ribbon bow cleanly pinching the ponytail tie -->
+  <path d="M51.5 41.5
+           C45.5 34.2 39.2 32.8 36.2 37.2
+           C40.2 39.8 45.2 41.5 50.5 42.8
+           C44.2 44.8 39.2 48.8 37.2 53.8
+           C42.5 52.2 47.5 48.2 52.0 43.8 Z"
+        fill="url(#hairAccent)"/>
 
   <!-- Crisp gradient rim -->
   <rect x="8" y="8" width="112" height="112" rx="26" fill="none" stroke="url(#rim)" stroke-width="3.0"/>
