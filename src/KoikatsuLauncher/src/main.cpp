@@ -121,7 +121,7 @@ static int runSelfTests() {
     {
         QFile f(bepCfg);
         check(f.open(QIODevice::WriteOnly), QStringLiteral("Create mock BepInEx.cfg"));
-        f.write("[Logging.Console]\r\n# comment\r\nEnabled = true\r\n\r\n[Logging.Disk]\r\nEnabled = false\r\n");
+        f.write("[Logging.Console]\r\n# comment\r\nEnabled = true\r\n\r\n[Logging.Disk]\r\nEnabled = false\r\n\r\n[SplashScreen]\r\nEnabled = true\r\n");
     }
     const QString splashCfg = QDir(kks.directory).filePath(QStringLiteral("BepInEx/config/BepInEx.SplashScreen.cfg"));
     {
@@ -136,8 +136,9 @@ static int runSelfTests() {
         check(f.open(QIODevice::ReadOnly), QStringLiteral("Read updated BepInEx.cfg"));
         const QString updated = QString::fromUtf8(f.readAll());
         check(updated.contains(QStringLiteral("[Logging.Console]\r\n# comment\r\nEnabled = false")) &&
-                  updated.contains(QStringLiteral("[Logging.Disk]\r\nEnabled = true")),
-              QStringLiteral("BepInEx.cfg disables Wine console and ensures disk logging"));
+                  updated.contains(QStringLiteral("[Logging.Disk]\r\nEnabled = true")) &&
+                  updated.contains(QStringLiteral("[SplashScreen]\r\nEnabled = false")),
+              QStringLiteral("BepInEx.cfg disables Wine console, ensures disk logging, and disables v2 SplashScreen"));
     }
     {
         QFile f(splashCfg);

@@ -295,6 +295,13 @@ bool WineManager::applyBepInExConsoleSetting(const QString& gameDir, const QStri
                 line = QStringLiteral("Enabled = true");
                 changed = true;
             }
+        } else if (!wantWineConsole &&
+                   currentSection.compare(QStringLiteral("SplashScreen"), Qt::CaseInsensitive) == 0 &&
+                   key.compare(QStringLiteral("Enabled"), Qt::CaseInsensitive) == 0) {
+            if (val.compare(QStringLiteral("false"), Qt::CaseInsensitive) != 0) {
+                line = QStringLiteral("Enabled = false");
+                changed = true;
+            }
         }
     }
 
