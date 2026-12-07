@@ -31,16 +31,18 @@ jobs:
       - name: Build all plugins for KK (net35) and KKS (net46)
         run: dotnet build Linux_QOL_Tools.sln --no-restore -c Release
 
-      - name: Verify all 6 DLLs were produced
+      - name: Verify all 8 DLLs were produced
         run: |
           ls -lh bin/Release/KK/ bin/Release/KKS/
           for f in \
             bin/Release/KK/KK_InGameFilePicker.dll \
             bin/Release/KK/KK_DragAndDropBridge.dll \
             bin/Release/KK/KK_WineFolderOpener.dll \
+            bin/Release/KK/KK_WineFilePicker.dll \
             bin/Release/KKS/KKS_InGameFilePicker.dll \
             bin/Release/KKS/KKS_DragAndDropBridge.dll \
-            bin/Release/KKS/KKS_WineFolderOpener.dll; do
+            bin/Release/KKS/KKS_WineFolderOpener.dll \
+            bin/Release/KKS/KKS_WineFilePicker.dll; do
             test -f "$f"
           done
 
@@ -50,7 +52,7 @@ jobs:
 
           # Individual plugin packages
           for game in KK KKS; do
-            for plugin in InGameFilePicker DragAndDropBridge WineFolderOpener; do
+            for plugin in InGameFilePicker DragAndDropBridge WineFolderOpener WineFilePicker; do
               stage="dist/stage_${game}_${plugin}"
               mkdir -p "${stage}/BepInEx/plugins"
               cp "bin/Release/${game}/${game}_${plugin}.dll" "${stage}/BepInEx/plugins/"
@@ -58,10 +60,10 @@ jobs:
               cp "bin/Release/${game}/${game}_${plugin}.dll" dist/out/
             done
 
-            # Recommended bundle (InGameFilePicker + WineFolderOpener)
+            # Recommended bundle (WineFilePicker + WineFolderOpener)
             bundle="dist/bundle_${game}"
             mkdir -p "${bundle}/BepInEx/plugins"
-            cp "bin/Release/${game}/${game}_InGameFilePicker.dll" "${bundle}/BepInEx/plugins/"
+            cp "bin/Release/${game}/${game}_WineFilePicker.dll" "${bundle}/BepInEx/plugins/"
             cp "bin/Release/${game}/${game}_WineFolderOpener.dll" "${bundle}/BepInEx/plugins/"
             (cd "${bundle}" && zip -r "../out/${game}_Linux_QOL_Bundle.zip" BepInEx)
           done
@@ -157,7 +159,7 @@ jobs:
             **Koikatsu Linux Launcher (drop into your Koikatsu folder):**
             - `KoikatsuLauncher-x86_64.AppImage`
 
-            **Recommended plugin bundle** (`InGameFilePicker` + `WineFolderOpener`):
+            **Recommended plugin bundle** (`WineFilePicker` + `WineFolderOpener`):
             - Koikatsu (KK): `KK_Linux_QOL_Bundle.zip`
             - Koikatsu Sunshine (KKS): `KKS_Linux_QOL_Bundle.zip`
 

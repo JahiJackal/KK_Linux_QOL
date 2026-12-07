@@ -1,0 +1,604 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Text;
+using System.Threading;
+using BepInEx;
+
+namespace WineFilePicker
+{
+    public enum LinuxDialogBackend
+    {
+        Auto,
+        KDialog,
+        Zenity,
+        Yad
+    }
+
+    internal sealed class DialogLaunchResult
+    {
+        public bool Handled { get; set; }
+        public string[] Paths { get; set; }
+    }
+
+    /// <summary>
+    /// Launches the host Linux native file dialog (kdialog on KDE/Plasma, zenity on GNOME/GTK/Wayland,
+    /// or yad) from inside Wine/Proton using Wine's `start.exe /unix` and a temp-file IPC handshake.
+    /// </summary>
+    internal static class LinuxFileDialogLauncher
+    {
+        private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
+        private static volatile bool _shuttingDown;
+
+        public static void SignalShutdown()
+        {
+            _shuttingDown = true;
+        }
+
+        public static bool HasAnyNativeBackend(out string detectedName)
+        {
+            return TryResolveBackend(out _, out detectedName);
+        }
+
+        public static DialogLaunchResult ShowDialog(NativeDialogRequest request)
+        {
+            if (request == null)
+                return new DialogLaunchResult { Handled = false };
+
+            if (!TryResolveBackend(out LinuxDialogBackend backend, out string binaryUnixPath))
+            {
+                WineFilePickerPlugin.Log.LogWarning(
+                    "No native Linux file dialog backend (kdialog, zenity, or yad) was found; falling back to default dialog.");
+                return new DialogLaunchResult { Handled = false };
+            }
+
+            string startUnixPath = ResolveStartUnixPath(request);
+            string title = request.GetEffectiveTitle();
+
+            // Create temp IPC files inside Wine's temp folder so both Wine and Linux host can access them
+            string tempDirWin = Path.GetTempPath();
+            try
+            {
+                if (!Directory.Exists(tempDirWin))
+                    Directory.CreateDirectory(tempDirWin);
+            }
+            catch { }
+
+            string token = Guid.NewGuid().ToString("N");
+            string scriptWin = Path.Combine(tempDirWin, "kk_wfp_" + token + ".sh");
+            string startedWin = Path.Combine(tempDirWin, "kk_wfp_" + token + ".started");
+            string outWin = Path.Combine(tempDirWin, "kk_wfp_" + token + ".out");
+            string doneTmpWin = Path.Combine(tempDirWin, "kk_wfp_" + token + ".done.tmp");
+            string doneWin = Path.Combine(tempDirWin, "kk_wfp_" + token + ".done");
+
+            string scriptUnix = WinePathBridge.TryGetUnixPath(scriptWin);
+            string startedUnix = WinePathBridge.TryGetUnixPath(startedWin);
+            string outUnix = WinePathBridge.TryGetUnixPath(outWin);
+            string doneTmpUnix = WinePathBridge.TryGetUnixPath(doneTmpWin);
+            string doneUnix = WinePathBridge.TryGetUnixPath(doneWin);
+
+            if (WinePathBridge.IsNullOrWhiteSpace(scriptUnix) ||
+                WinePathBridge.IsNullOrWhiteSpace(outUnix) ||
+                WinePathBridge.IsNullOrWhiteSpace(doneUnix))
+            {
+                WineFilePickerPlugin.Log.LogError("Could not map Wine temp folder to a Linux path; falling back to default dialog.");
+                return new DialogLaunchResult { Handled = false };
+            }
+
+            string commandLine = BuildDialogShellCommand(backend, binaryUnixPath, request, title, startUnixPath);
+
+            try
+            {
+                // Write a clean POSIX sh wrapper so all arguments (spaces, quotes, wildcards, Unicode)
+                // are passed verbatim without cmd/start.exe escaping corruption, and results are returned
+                // reliably even if start.exe detaches on certain Wine/Proton builds.
+                var script = new StringBuilder();
+                script.Append("#!/bin/sh\n");
+                script.Append(": > ").Append(ShellQuote(startedUnix)).Append('\n');
+                script.Append(commandLine)
+                      .Append(" > ").Append(ShellQuote(outUnix))
+                      .Append(" 2>/dev/null\n");
+                script.Append("rc=$?\n");
+                script.Append("printf '%d\\n' \"$rc\" > ").Append(ShellQuote(doneTmpUnix)).Append('\n');
+                script.Append("mv -f ").Append(ShellQuote(doneTmpUnix)).Append(' ').Append(ShellQuote(doneUnix)).Append('\n');
+
+                File.WriteAllText(scriptWin, script.ToString(), Utf8NoBom);
+
+                WineFilePickerPlugin.Log.LogInfo(
+                    $"Opening native Linux dialog ({backend}): \"{title}\" [{request.Mode}] at {startUnixPath}");
+
+                Process proc = LaunchShellScript(scriptUnix);
+                if (proc == null)
+                {
+                    return new DialogLaunchResult { Handled = false };
+                }
+
+                // Wait for the atomic .done file to appear.
+                // Guard against start.exe failing before /bin/sh ever runs by checking .started.
+                DateTime? procExitAt = null;
+                while (!_shuttingDown)
+                {
+                    if (File.Exists(doneWin))
+                        break;
+
+                    bool exited = false;
+                    try { exited = proc.HasExited; }
+                    catch { exited = true; }
+
+                    if (exited)
+                    {
+                        if (!procExitAt.HasValue)
+                            procExitAt = DateTime.UtcNow;
+
+                        if (!File.Exists(startedWin) && (DateTime.UtcNow - procExitAt.Value).TotalSeconds > 4.0)
+                        {
+                            WineFilePickerPlugin.Log.LogError(
+                                $"Native dialog launcher exited before starting {backend}. Falling back to default dialog.");
+                            return new DialogLaunchResult { Handled = false };
+                        }
+                    }
+
+                    Thread.Sleep(40);
+                }
+
+                if (_shuttingDown || !File.Exists(doneWin))
+                {
+                    return new DialogLaunchResult { Handled = true, Paths = null };
+                }
+
+                int exitCode = 1;
+                try
+                {
+                    string rcText = File.ReadAllText(doneWin, Utf8NoBom).Trim();
+                    int.TryParse(rcText, out exitCode);
+                }
+                catch { }
+
+                if (exitCode != 0 || !File.Exists(outWin))
+                {
+                    WineFilePickerPlugin.Log.LogDebug($"Native Linux dialog cancelled (exit code {exitCode}).");
+                    return new DialogLaunchResult { Handled = true, Paths = null };
+                }
+
+                string rawOut = File.ReadAllText(outWin, Utf8NoBom);
+                string[] winPaths = ParseOutputPaths(rawOut, request);
+
+                if (winPaths != null && winPaths.Length > 0)
+                {
+                    RememberDirectory(request, winPaths[0]);
+                    WineFilePickerPlugin.Log.LogInfo($"Native Linux dialog selected {winPaths.Length} item(s): {winPaths[0]}");
+                    return new DialogLaunchResult { Handled = true, Paths = winPaths };
+                }
+
+                return new DialogLaunchResult { Handled = true, Paths = null };
+            }
+            catch (Exception ex)
+            {
+                WineFilePickerPlugin.Log.LogError($"Native Linux file dialog failed: {ex}");
+                return new DialogLaunchResult { Handled = false };
+            }
+            finally
+            {
+                TryDelete(scriptWin);
+                TryDelete(startedWin);
+                TryDelete(outWin);
+                TryDelete(doneTmpWin);
+                TryDelete(doneWin);
+            }
+        }
+
+        private static string BuildDialogShellCommand(
+            LinuxDialogBackend backend,
+            string binaryUnixPath,
+            NativeDialogRequest request,
+            string title,
+            string startUnixPath)
+        {
+            var sb = new StringBuilder();
+            sb.Append(ShellQuote(binaryUnixPath));
+
+            if (backend == LinuxDialogBackend.KDialog)
+            {
+                sb.Append(" --title ").Append(ShellQuote(title));
+
+                switch (request.Mode)
+                {
+                    case DialogMode.SelectFolder:
+                        sb.Append(" --getexistingdirectory ").Append(ShellQuote(startUnixPath));
+                        break;
+
+                    case DialogMode.SaveFile:
+                        sb.Append(" --getsavefilename ").Append(ShellQuote(startUnixPath));
+                        sb.Append(' ').Append(ShellQuote(DialogFilterEntry.BuildKDialogFilterString(request.Filters)));
+                        break;
+
+                    case DialogMode.OpenMultipleFiles:
+                        sb.Append(" --multiple --separate-output --getopenfilename ").Append(ShellQuote(startUnixPath));
+                        sb.Append(' ').Append(ShellQuote(DialogFilterEntry.BuildKDialogFilterString(request.Filters)));
+                        break;
+
+                    default:
+                        sb.Append(" --getopenfilename ").Append(ShellQuote(startUnixPath));
+                        sb.Append(' ').Append(ShellQuote(DialogFilterEntry.BuildKDialogFilterString(request.Filters)));
+                        break;
+                }
+            }
+            else if (backend == LinuxDialogBackend.Zenity)
+            {
+                sb.Append(" --file-selection");
+                sb.Append(" --title=").Append(ShellQuote(title));
+                sb.Append(" --filename=").Append(ShellQuote(startUnixPath));
+
+                switch (request.Mode)
+                {
+                    case DialogMode.SelectFolder:
+                        sb.Append(" --directory");
+                        break;
+
+                    case DialogMode.SaveFile:
+                        sb.Append(" --save");
+                        AppendZenityFilters(sb, request.Filters);
+                        break;
+
+                    case DialogMode.OpenMultipleFiles:
+                        sb.Append(" --multiple --separator=\"$(printf '\\n')\"");
+                        AppendZenityFilters(sb, request.Filters);
+                        break;
+
+                    default:
+                        AppendZenityFilters(sb, request.Filters);
+                        break;
+                }
+            }
+            else // Yad
+            {
+                sb.Append(" --file");
+                sb.Append(" --title=").Append(ShellQuote(title));
+                sb.Append(" --filename=").Append(ShellQuote(startUnixPath));
+
+                switch (request.Mode)
+                {
+                    case DialogMode.SelectFolder:
+                        sb.Append(" --directory");
+                        break;
+
+                    case DialogMode.SaveFile:
+                        sb.Append(" --save --confirm-overwrite");
+                        AppendZenityFilters(sb, request.Filters);
+                        break;
+
+                    case DialogMode.OpenMultipleFiles:
+                        sb.Append(" --multiple --separator=\"$(printf '\\n')\"");
+                        AppendZenityFilters(sb, request.Filters);
+                        break;
+
+                    default:
+                        AppendZenityFilters(sb, request.Filters);
+                        break;
+                }
+            }
+
+            return sb.ToString();
+        }
+
+        private static void AppendZenityFilters(StringBuilder sb, List<DialogFilterEntry> filters)
+        {
+            if (filters == null || filters.Count == 0)
+                return;
+
+            for (int i = 0; i < filters.Count; i++)
+            {
+                sb.Append(" --file-filter=").Append(ShellQuote(filters[i].ToZenityFilter()));
+            }
+        }
+
+        private static string[] ParseOutputPaths(string rawOut, NativeDialogRequest request)
+        {
+            if (WinePathBridge.IsNullOrWhiteSpace(rawOut))
+                return null;
+
+            string[] lines = rawOut.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            if (lines.Length == 0)
+                return null;
+
+            var results = new List<string>(lines.Length);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string unixPath = lines[i].Trim();
+                if (unixPath.Length == 0) continue;
+
+                string winPath = WinePathBridge.TryGetWindowsPath(unixPath);
+                if (WinePathBridge.IsNullOrWhiteSpace(winPath)) continue;
+
+                if (request.Mode == DialogMode.SaveFile)
+                {
+                    winPath = EnsureSaveExtension(winPath, request);
+                }
+
+                results.Add(winPath);
+            }
+
+            return results.Count > 0 ? results.ToArray() : null;
+        }
+
+        private static string EnsureSaveExtension(string winPath, NativeDialogRequest request)
+        {
+            try
+            {
+                if (!WinePathBridge.IsNullOrWhiteSpace(Path.GetExtension(winPath)))
+                    return winPath;
+
+                string ext = request.DefaultExtension;
+                if (WinePathBridge.IsNullOrWhiteSpace(ext) && request.Filters != null && request.Filters.Count > 0)
+                {
+                    ext = request.Filters[0].GetPrimaryExtension();
+                }
+
+                if (!WinePathBridge.IsNullOrWhiteSpace(ext))
+                {
+                    ext = ext.Trim().TrimStart('.');
+                    if (ext.Length > 0 && ext != "*")
+                        return winPath + "." + ext;
+                }
+            }
+            catch { }
+
+            return winPath;
+        }
+
+        private static string ResolveStartUnixPath(NativeDialogRequest request)
+        {
+            string dirWin = null;
+            string defaultLeaf = !WinePathBridge.IsNullOrWhiteSpace(request.DefaultFilename)
+                ? request.DefaultFilename.Trim()
+                : null;
+
+            // Check remembered directory first (if enabled)
+            if (WineFilePickerPlugin.RememberLastDirectory != null &&
+                WineFilePickerPlugin.RememberLastDirectory.Value &&
+                !WinePathBridge.IsNullOrWhiteSpace(request.RememberKey))
+            {
+                dirWin = LastDirectoryCache.TryGet(request.RememberKey);
+            }
+
+            // Otherwise resolve InitialDirectory
+            if (WinePathBridge.IsNullOrWhiteSpace(dirWin) && !WinePathBridge.IsNullOrWhiteSpace(request.InitialDirectory))
+            {
+                string raw = request.InitialDirectory.Trim().Trim('"');
+                try
+                {
+                    if (Directory.Exists(raw))
+                    {
+                        dirWin = raw;
+                    }
+                    else if (File.Exists(raw))
+                    {
+                        dirWin = Path.GetDirectoryName(raw);
+                        if (request.Mode == DialogMode.SaveFile && WinePathBridge.IsNullOrWhiteSpace(defaultLeaf))
+                            defaultLeaf = Path.GetFileName(raw);
+                    }
+                    else
+                    {
+                        // Might be a non-existent default save path like C:\foo\bar.png
+                        string parent = Path.GetDirectoryName(raw);
+                        if (!WinePathBridge.IsNullOrWhiteSpace(parent) && Directory.Exists(parent))
+                        {
+                            dirWin = parent;
+                            if (request.Mode == DialogMode.SaveFile && WinePathBridge.IsNullOrWhiteSpace(defaultLeaf))
+                                defaultLeaf = Path.GetFileName(raw);
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            if (WinePathBridge.IsNullOrWhiteSpace(dirWin) || !Directory.Exists(dirWin))
+            {
+                dirWin = Paths.GameRootPath;
+            }
+
+            string dirUnix = WinePathBridge.TryGetUnixPath(dirWin);
+            if (WinePathBridge.IsNullOrWhiteSpace(dirUnix))
+            {
+                dirUnix = Environment.GetEnvironmentVariable("HOME");
+                if (WinePathBridge.IsNullOrWhiteSpace(dirUnix))
+                    dirUnix = "/";
+            }
+
+            dirUnix = dirUnix.TrimEnd('/') + "/";
+
+            if (request.Mode == DialogMode.SaveFile && !WinePathBridge.IsNullOrWhiteSpace(defaultLeaf))
+            {
+                string safeLeaf = Path.GetFileName(defaultLeaf);
+                if (!WinePathBridge.IsNullOrWhiteSpace(safeLeaf))
+                    return dirUnix + safeLeaf;
+            }
+
+            return dirUnix;
+        }
+
+        private static void RememberDirectory(NativeDialogRequest request, string chosenWinPath)
+        {
+            if (WineFilePickerPlugin.RememberLastDirectory == null || !WineFilePickerPlugin.RememberLastDirectory.Value)
+                return;
+
+            try
+            {
+                string dir = request.Mode == DialogMode.SelectFolder
+                    ? chosenWinPath
+                    : Path.GetDirectoryName(chosenWinPath);
+
+                if (!WinePathBridge.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                {
+                    LastDirectoryCache.Remember(request.RememberKey, dir);
+                }
+            }
+            catch { }
+        }
+
+        private static bool TryResolveBackend(out LinuxDialogBackend resolved, out string unixBinaryPath)
+        {
+            var preferred = WineFilePickerPlugin.DialogBackend != null
+                ? WineFilePickerPlugin.DialogBackend.Value
+                : LinuxDialogBackend.Auto;
+
+            if (preferred == LinuxDialogBackend.KDialog)
+            {
+                unixBinaryPath = ResolveUnixBinary("kdialog");
+                if (unixBinaryPath != null) { resolved = LinuxDialogBackend.KDialog; return true; }
+            }
+            else if (preferred == LinuxDialogBackend.Zenity)
+            {
+                unixBinaryPath = ResolveUnixBinary("zenity");
+                if (unixBinaryPath != null) { resolved = LinuxDialogBackend.Zenity; return true; }
+            }
+            else if (preferred == LinuxDialogBackend.Yad)
+            {
+                unixBinaryPath = ResolveUnixBinary("yad");
+                if (unixBinaryPath != null) { resolved = LinuxDialogBackend.Yad; return true; }
+            }
+
+            // Auto-detect based on desktop environment
+            string desktop = (Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP") ?? string.Empty).ToUpperInvariant();
+            bool preferKde = desktop.IndexOf("KDE", StringComparison.Ordinal) >= 0 ||
+                             desktop.IndexOf("PLASMA", StringComparison.Ordinal) >= 0 ||
+                             desktop.IndexOf("LXQT", StringComparison.Ordinal) >= 0;
+
+            if (preferKde)
+            {
+                unixBinaryPath = ResolveUnixBinary("kdialog");
+                if (unixBinaryPath != null) { resolved = LinuxDialogBackend.KDialog; return true; }
+
+                unixBinaryPath = ResolveUnixBinary("zenity");
+                if (unixBinaryPath != null) { resolved = LinuxDialogBackend.Zenity; return true; }
+            }
+            else
+            {
+                unixBinaryPath = ResolveUnixBinary("zenity");
+                if (unixBinaryPath != null) { resolved = LinuxDialogBackend.Zenity; return true; }
+
+                unixBinaryPath = ResolveUnixBinary("kdialog");
+                if (unixBinaryPath != null) { resolved = LinuxDialogBackend.KDialog; return true; }
+            }
+
+            unixBinaryPath = ResolveUnixBinary("yad");
+            if (unixBinaryPath != null) { resolved = LinuxDialogBackend.Yad; return true; }
+
+            resolved = LinuxDialogBackend.Auto;
+            unixBinaryPath = null;
+            return false;
+        }
+
+        private static Process LaunchShellScript(string scriptUnixPath)
+        {
+            string startExe = FindWineStartExe();
+            string shBin = ResolveUnixBinary("sh") ?? "/bin/sh";
+            string envBin = ResolveUnixBinary("env");
+
+            string fullArgs;
+            if (WineFilePickerPlugin.SanitizeEnvironment != null &&
+                WineFilePickerPlugin.SanitizeEnvironment.Value &&
+                !WinePathBridge.IsNullOrWhiteSpace(envBin))
+            {
+                // Strip Steam Runtime / Proton / Wine loader vars that frequently crash host Qt/GTK dialogs
+                fullArgs =
+                    $"/unix {QuoteWinArg(envBin)} " +
+                    "-u LD_LIBRARY_PATH -u LD_PRELOAD -u QT_PLUGIN_PATH -u QT_QPA_PLATFORM_PLUGIN_PATH -u GTK_PATH -u GDK_PIXBUF_MODULE_FILE " +
+                    $"{QuoteWinArg(shBin)} {QuoteWinArg(scriptUnixPath)}";
+            }
+            else
+            {
+                fullArgs = $"/unix {QuoteWinArg(shBin)} {QuoteWinArg(scriptUnixPath)}";
+            }
+
+            WineFilePickerPlugin.Log.LogDebug($"Executing: {startExe} {fullArgs}");
+
+            var psi = new ProcessStartInfo
+            {
+                FileName = startExe,
+                Arguments = fullArgs,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+
+            try
+            {
+                return Process.Start(psi);
+            }
+            catch (Exception ex)
+            {
+                WineFilePickerPlugin.Log.LogError($"Failed to start native Linux dialog via start.exe: {ex.Message}");
+                return null;
+            }
+        }
+
+        private static string FindWineStartExe()
+        {
+            try
+            {
+                string sysDir = Environment.GetFolderPath(Environment.SpecialFolder.System);
+                if (!WinePathBridge.IsNullOrWhiteSpace(sysDir))
+                {
+                    string candidate = Path.Combine(sysDir, "start.exe");
+                    if (File.Exists(candidate))
+                        return candidate;
+                }
+            }
+            catch { }
+
+            return "start.exe";
+        }
+
+        private static string ResolveUnixBinary(string name)
+        {
+            if (WinePathBridge.IsNullOrWhiteSpace(name))
+                return null;
+
+            string[] searchDirs = { "/usr/bin", "/usr/local/bin", "/bin" };
+            for (int i = 0; i < searchDirs.Length; i++)
+            {
+                string candidate = searchDirs[i] + "/" + name;
+                if (UnixFileExists(candidate))
+                    return candidate;
+            }
+            return null;
+        }
+
+        private static bool UnixFileExists(string unixPath)
+        {
+            if (WinePathBridge.IsNullOrWhiteSpace(unixPath) || unixPath[0] != '/')
+                return false;
+
+            if (!Directory.Exists("Z:\\"))
+                return false;
+
+            string winePath = "Z:" + unixPath.Replace('/', '\\');
+            try { return File.Exists(winePath); }
+            catch { return false; }
+        }
+
+        private static string QuoteWinArg(string arg)
+        {
+            if (arg == null) return "\"\"";
+            return "\"" + arg.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+        }
+
+        private static string ShellQuote(string value)
+        {
+            if (value == null) return "''";
+            return "'" + value.Replace("'", "'\\''") + "'";
+        }
+
+        private static void TryDelete(string path)
+        {
+            try
+            {
+                if (!WinePathBridge.IsNullOrWhiteSpace(path) && File.Exists(path))
+                    File.Delete(path);
+            }
+            catch { }
+        }
+    }
+}

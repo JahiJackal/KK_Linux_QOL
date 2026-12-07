@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>WineFilePicker</RootNamespace>
+    <Product>WineFilePicker</Product>
+  </PropertyGroup>
+
+  <!-- Koikatsu (KK) -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net35'">
+    <PackageReference Include="IllusionModdingAPI.KKAPI" Version="1.46.1" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="IllusionLibs.Koikatu.UnityEngine" Version="5.6.2.4" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <!-- Koikatsu Sunshine (KKS) -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net46'">
+    <PackageReference Include="IllusionModdingAPI.KKSAPI" Version="1.46.1" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="IllusionLibs.KoikatsuSunshine.UnityEngine.CoreModule" Version="2019.4.9" PrivateAssets="all" ExcludeAssets="runtime" />
+    <PackageReference Include="IllusionLibs.KoikatsuSunshine.UnityEngine.InputLegacyModule" Version="2019.4.9" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+</Project>
