@@ -8,9 +8,39 @@ inline QString appStyleSheet() {
     font-family: "Inter", "Noto Sans", "Segoe UI", sans-serif;
 }
 
-QMainWindow, QWidget#centralRoot {
+QMainWindow, QDialog, QWidget#centralRoot {
     background-color: #13161f;
     color: #e6eaf2;
+}
+
+QLabel[stepState="active"] {
+    background-color: #263659;
+    color: #ffffff;
+    border: 1px solid #5d87ff;
+    border-radius: 9px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 700;
+}
+
+QLabel[stepState="done"] {
+    background-color: #15352b;
+    color: #4ade80;
+    border: 1px solid #225e48;
+    border-radius: 9px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+
+QLabel[stepState="pending"] {
+    background-color: #181c28;
+    color: #77839c;
+    border: 1px solid #252c3e;
+    border-radius: 9px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
 }
 
 QFrame#headerCard, QFrame#card {

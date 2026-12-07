@@ -60,6 +60,7 @@ private:
 
     void launchTarget(const QString& targetLabel, const QString& exePath);
     void launchKKManager();
+    void openSetupWizard();
     void runIdealSetup();
     void installShortcutsOnly();
     void openWineCfg();

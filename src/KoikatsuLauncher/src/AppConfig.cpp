@@ -130,6 +130,10 @@ AppConfig AppConfig::loadForGame(const QString& gameDir) {
     if (cfg.useGamescope && cfg.useWineWayland) {
         cfg.useWineWayland = false;
     }
+    // Existing config files saved before SetupWizard existed are treated as already configured
+    cfg.setupCompleted = obj.contains(QStringLiteral("setupCompleted"))
+                             ? obj[QStringLiteral("setupCompleted")].toBool(true)
+                             : true;
 
     cfg.syncMode = obj[QStringLiteral("syncMode")].toString(QStringLiteral("auto"));
     cfg.dxvkHud = obj[QStringLiteral("dxvkHud")].toString(QStringLiteral("off"));
@@ -159,6 +163,7 @@ bool AppConfig::save() const {
     obj[QStringLiteral("useMangoHud")] = useMangoHud;
     obj[QStringLiteral("useWineWayland")] = useWineWayland;
     obj[QStringLiteral("useGamescope")] = useGamescope;
+    obj[QStringLiteral("setupCompleted")] = setupCompleted;
     obj[QStringLiteral("syncMode")] = syncMode;
     obj[QStringLiteral("dxvkHud")] = dxvkHud;
     obj[QStringLiteral("bepinexConsoleMode")] = bepinexConsoleMode;

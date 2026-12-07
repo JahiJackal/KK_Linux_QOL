@@ -25,6 +25,7 @@ struct AppConfig {
     bool useMangoHud = false;
     bool useWineWayland = false;
     bool useGamescope = false;
+    bool setupCompleted = false;
 
     QString syncMode = QStringLiteral("auto"); // auto, ntsync, fsync, esync, none
     QString dxvkHud = QStringLiteral("off");   // off, fps, devinfo,fps, full

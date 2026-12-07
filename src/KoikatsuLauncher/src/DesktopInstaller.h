@@ -13,7 +13,8 @@ public:
         const GameInstallation& game,
         bool includeDirectGameShortcut,
         bool includeDirectStudioShortcut,
-        QString* errorMessage = nullptr);
+        QString* errorMessage = nullptr,
+        bool includeLauncherShortcut = true);
 
     static bool uninstallShortcuts(QString* errorMessage = nullptr);
 

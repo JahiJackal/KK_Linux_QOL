@@ -1,5 +1,6 @@
 #include "MainWindow.h"
 #include "DesktopInstaller.h"
+#include "SetupWizard.h"
 #include "StyleSheet.h"
 
 #include <QApplication>
@@ -33,6 +34,7 @@
 #include <QSpinBox>
 #include <QStyle>
 #include <QTabWidget>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
@@ -83,9 +85,8 @@ MainWindow::MainWindow(const QString& initialGameDir, bool openSetupTab, QWidget
     });
 
     loadGameDirectory(initialGameDir);
-    if (openSetupTab) {
-        m_tabs->setCurrentIndex(1);
-        m_settingsTabs->setCurrentIndex(1);
+    if (openSetupTab || !m_config.setupCompleted) {
+        QTimer::singleShot(0, this, &MainWindow::openSetupWizard);
     }
 }
 
@@ -191,13 +192,9 @@ QWidget* MainWindow::buildLaunchTab() {
     m_nudgeLabel = new QLabel(QStringLiteral("DXVK is not installed yet. Run one-click Linux setup for optimal performance."), m_nudgeBanner);
     m_nudgeLabel->setWordWrap(true);
     m_nudgeLabel->setStyleSheet(QStringLiteral("color: #fde68a; font-size: 12.5px;"));
-    auto* nudgeBtn = new QPushButton(QStringLiteral("Setup DXVK"), m_nudgeBanner);
+    auto* nudgeBtn = new QPushButton(QStringLiteral("Run Setup Wizard"), m_nudgeBanner);
     nudgeBtn->setObjectName(QStringLiteral("nudgeBtn"));
-    connect(nudgeBtn, &QPushButton::clicked, this, [this]() {
-        m_tabs->setCurrentIndex(1);
-        m_settingsTabs->setCurrentIndex(1);
-        runIdealSetup();
-    });
+    connect(nudgeBtn, &QPushButton::clicked, this, &MainWindow::openSetupWizard);
     nudgeLayout->addWidget(m_nudgeLabel, 1);
     nudgeLayout->addWidget(nudgeBtn);
     m_nudgeBanner->setVisible(false);
@@ -689,9 +686,16 @@ QWidget* MainWindow::buildSetupPage() {
     setupLayout->setContentsMargins(14, 12, 14, 12);
     setupLayout->setSpacing(10);
 
+    auto* secPrefixHeader = new QHBoxLayout();
     auto* secPrefix = new QLabel(QStringLiteral("WINE PREFIX & ONE-CLICK INSTALLER"), setupCard);
     secPrefix->setObjectName(QStringLiteral("sectionTitle"));
-    setupLayout->addWidget(secPrefix);
+    auto* wizardBtn = new QPushButton(QStringLiteral("✨  Launch Setup Wizard..."), setupCard);
+    wizardBtn->setFixedHeight(30);
+    connect(wizardBtn, &QPushButton::clicked, this, &MainWindow::openSetupWizard);
+    secPrefixHeader->addWidget(secPrefix);
+    secPrefixHeader->addStretch();
+    secPrefixHeader->addWidget(wizardBtn);
+    setupLayout->addLayout(secPrefixHeader);
 
     m_prefixDedicatedRadio = new QRadioButton(QStringLiteral("Dedicated Koikatsu prefix (Recommended — clean & isolated)"), setupCard);
     m_prefixSystemRadio = new QRadioButton(QStringLiteral("System default Wine prefix (~/.wine)"), setupCard);
@@ -1007,6 +1011,10 @@ void MainWindow::loadGameDirectory(const QString& dir) {
 
     if (m_game.isValid()) {
         AppConfig::saveLastGameDir(m_game.directory);
+        // Remember setupCompleted=false when no config file exists yet (first-run trigger)
+        if (!QFileInfo::exists(cfgPath)) {
+            m_config.setupCompleted = false;
+        }
         m_gameTitleLabel->setText(m_game.displayName);
         m_gameDirEdit->setText(m_game.directory);
         m_missingDirBtn->setVisible(false);
@@ -1404,6 +1412,28 @@ void MainWindow::launchKKManager() {
     if (!proc.startDetached()) {
         QMessageBox::critical(this, QStringLiteral("Launch Failed"),
                               QStringLiteral("Failed to start KKManager (%1).").arg(m_game.kkManagerExePath));
+    }
+}
+
+void MainWindow::openSetupWizard() {
+    syncSetupFromUi();
+    syncConfigFromUi();
+
+    SetupWizard wizard(m_game, m_config, m_setup, this);
+    const int res = wizard.exec();
+
+    const GameInstallation newGame = wizard.resultGame();
+    if (res == QDialog::Accepted) {
+        loadGameDirectory(newGame.isValid() ? newGame.directory : m_game.directory);
+        if (wizard.shouldLaunchGameAfterClose() && m_game.hasMainExe()) {
+            launchTarget(m_game.displayName, m_game.mainExePath());
+        }
+    } else if (wizard.wasSkipped()) {
+        m_config.setupCompleted = true;
+        if (m_game.isValid()) {
+            m_config.save();
+        }
+        refreshEnvironmentStatus();
     }
 }
 

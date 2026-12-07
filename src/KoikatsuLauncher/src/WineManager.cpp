@@ -1461,7 +1461,12 @@ void WineManager::stepInstallShortcuts() {
     emit setupLog(QStringLiteral("[5/5] Installing Start Menu (.desktop) shortcuts..."));
 
     QString err;
-    if (DesktopInstaller::installShortcuts(m_setupGame, true, true, &err)) {
+    if (DesktopInstaller::installShortcuts(
+            m_setupGame,
+            m_setupOptions.installDirectGameShortcut,
+            m_setupOptions.installDirectStudioShortcut,
+            &err,
+            m_setupOptions.installLauncherShortcut)) {
         emit setupLog(QStringLiteral("  Start Menu shortcuts installed in %1").arg(DesktopInstaller::applicationsDir()));
     } else {
         emit setupLog(QStringLiteral("  Warning: could not install shortcuts: %1").arg(err));

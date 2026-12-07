@@ -22,6 +22,8 @@ add_executable(KoikatsuLauncher
     src/DesktopInstaller.cpp
     src/MainWindow.h
     src/MainWindow.cpp
+    src/SetupWizard.h
+    src/SetupWizard.cpp
     src/StyleSheet.h
     resources/resources.qrc
 )

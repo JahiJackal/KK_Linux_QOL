@@ -42,6 +42,9 @@ struct SetupOptions {
     bool registerOverrides = true;
     bool linkSystemFonts = true;
     bool installDesktopShortcuts = true;
+    bool installLauncherShortcut = true;
+    bool installDirectGameShortcut = true;
+    bool installDirectStudioShortcut = true;
     bool forceRedownloadDxvk = false;
 };
 

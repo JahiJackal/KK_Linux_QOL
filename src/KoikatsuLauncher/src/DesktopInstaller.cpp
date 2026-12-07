@@ -73,7 +73,8 @@ bool DesktopInstaller::installShortcuts(
     const GameInstallation& game,
     bool includeDirectGameShortcut,
     bool includeDirectStudioShortcut,
-    QString* errorMessage) {
+    QString* errorMessage,
+    bool includeLauncherShortcut) {
     const QString appDir = applicationsDir();
     const QString launcherExe = GameDetector::launcherExecutablePath();
     const QString fallbackLauncherIcon = ensureInstalledIcon(QStringLiteral(":/icons/koikatsu-launcher.svg"), QStringLiteral("koikatsu-linux-launcher"));
@@ -85,7 +86,7 @@ bool DesktopInstaller::installShortcuts(
     const QString gameDirArg = game.directory.isEmpty() ? QString() : (QStringLiteral(" --game-dir ") + quoteDesktopArg(game.directory));
 
     // 1. Main Launcher GUI shortcut
-    {
+    if (includeLauncherShortcut) {
         QString desktop;
         desktop += QStringLiteral("[Desktop Entry]\n");
         desktop += QStringLiteral("Type=Application\n");
