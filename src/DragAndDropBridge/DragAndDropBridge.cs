@@ -24,20 +24,20 @@ public class DragBridge : BaseUnityPlugin
     private static Action<string[]> _pendingCallback;
     private static bool _isWaiting;
 
-    private static bool IsInGameFilePickerLoaded()
+    private static bool IsBuiltInDragPickerLoaded()
     {
         return Chainloader.PluginInfos.ContainsKey("com.jahijackal.ingamefilepicker") ||
-               Chainloader.PluginInfos.ContainsKey("com.levi.ingamefilepicker");
+               Chainloader.PluginInfos.ContainsKey("com.jahijackal.winefilepicker");
     }
 
     private void Awake()
     {
         Log = Logger;
 
-        if (IsInGameFilePickerLoaded())
+        if (IsBuiltInDragPickerLoaded())
         {
             _yieldedToFilePicker = true;
-            Log.LogInfo($"{PluginName} v{Version}: InGameFilePicker is already installed (with built-in drag-and-drop). Staying inactive to avoid conflicts.");
+            Log.LogInfo($"{PluginName} v{Version}: WineFilePicker or InGameFilePicker is already installed (with built-in drag-and-drop). Staying inactive to avoid conflicts.");
             return;
         }
 
@@ -69,13 +69,13 @@ public class DragBridge : BaseUnityPlugin
 
     private void Start()
     {
-        if (!_yieldedToFilePicker && IsInGameFilePickerLoaded())
+        if (!_yieldedToFilePicker && IsBuiltInDragPickerLoaded())
         {
             _yieldedToFilePicker = true;
             _harmony?.UnpatchSelf();
             _harmony = null;
             _dragAndDropPatched = false;
-            Log.LogInfo($"{PluginName}: Detected InGameFilePicker after startup (which includes built-in drag-and-drop). Unpatching DragAndDropBridge to avoid conflicts.");
+            Log.LogInfo($"{PluginName}: Detected WineFilePicker or InGameFilePicker after startup (which includes built-in drag-and-drop). Unpatching DragAndDropBridge to avoid conflicts.");
             return;
         }
 
@@ -104,10 +104,30 @@ public class DragBridge : BaseUnityPlugin
         }
     }
 
-    private static bool Prefix_ShowDialog(Action<string[]> onAccept)
+    public static void DismissIfWaiting()
     {
+        _isWaiting = false;
+        _pendingCallback = null;
+    }
+
+    private static bool Prefix_ShowDialog(bool __runOriginal, ref Action<string[]> onAccept)
+    {
+        // If another file picker (e.g. WineFilePicker or InGameFilePicker) already handled this dialog,
+        // give up immediately and do not show the bridge overlay.
+        if (!__runOriginal)
+        {
+            DismissIfWaiting();
+            return false;
+        }
+
         Log.LogMessage("KKAPI Dialog triggered! Intercepting...");
-        _pendingCallback = onAccept;
+        Action<string[]> originalCallback = onAccept;
+        _pendingCallback = files =>
+        {
+            DismissIfWaiting();
+            originalCallback?.Invoke(files);
+        };
+        onAccept = _pendingCallback;
         _isWaiting = true;
         return false;
     }

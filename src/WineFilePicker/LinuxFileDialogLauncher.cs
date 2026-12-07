@@ -29,11 +29,77 @@ namespace WineFilePicker
     internal static class LinuxFileDialogLauncher
     {
         private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
+        private static readonly object ActiveSync = new object();
+        private static ActiveDialogSession _activeSession;
         private static volatile bool _shuttingDown;
+
+        private sealed class ActiveDialogSession
+        {
+            public NativeDialogRequest Request;
+            public string PidFileWin;
+            public string[] DroppedPaths;
+            public bool CompletedByDrop;
+        }
+
+        public static bool HasActiveDialog
+        {
+            get
+            {
+                lock (ActiveSync)
+                    return _activeSession != null && !_activeSession.CompletedByDrop;
+            }
+        }
 
         public static void SignalShutdown()
         {
             _shuttingDown = true;
+            ActiveDialogSession current;
+            lock (ActiveSync)
+                current = _activeSession;
+
+            if (current != null)
+                TryKillDialogProcess(current.PidFileWin);
+        }
+
+        /// <summary>
+        /// If a native Linux file dialog is currently open, accepts the dropped path(s),
+        /// automatically closes the open kdialog/zenity/yad window, and returns true so
+        /// DragAndDrop doesn't also try to load the file as a character/scene card.
+        /// </summary>
+        public static bool TryDeliverDroppedFiles(IList<string> droppedFiles)
+        {
+            if (droppedFiles == null || droppedFiles.Count == 0)
+                return false;
+
+            ActiveDialogSession session;
+            lock (ActiveSync)
+            {
+                session = _activeSession;
+                if (session == null || session.CompletedByDrop)
+                    return false;
+            }
+
+            string[] resolved = ResolveDroppedPathsForRequest(droppedFiles, session.Request);
+            if (resolved == null || resolved.Length == 0)
+                return false;
+
+            string pidFile;
+            lock (ActiveSync)
+            {
+                if (_activeSession != session || session.CompletedByDrop)
+                    return false;
+
+                session.DroppedPaths = resolved;
+                session.CompletedByDrop = true;
+                pidFile = session.PidFileWin;
+            }
+
+            WineFilePickerPlugin.Log.LogInfo(
+                $"Caught {resolved.Length} dropped item(s) while native dialog was open ({resolved[0]}); closing native dialog.");
+
+            // Close the open kdialog/zenity/yad process in the background so the user doesn't have to dismiss it
+            ThreadPool.QueueUserWorkItem(_ => TryKillDialogProcess(pidFile));
+            return true;
         }
 
         public static bool HasAnyNativeBackend(out string detectedName)
@@ -68,12 +134,14 @@ namespace WineFilePicker
             string token = Guid.NewGuid().ToString("N");
             string scriptWin = Path.Combine(tempDirWin, "kk_wfp_" + token + ".sh");
             string startedWin = Path.Combine(tempDirWin, "kk_wfp_" + token + ".started");
+            string pidWin = Path.Combine(tempDirWin, "kk_wfp_" + token + ".pid");
             string outWin = Path.Combine(tempDirWin, "kk_wfp_" + token + ".out");
             string doneTmpWin = Path.Combine(tempDirWin, "kk_wfp_" + token + ".done.tmp");
             string doneWin = Path.Combine(tempDirWin, "kk_wfp_" + token + ".done");
 
             string scriptUnix = WinePathBridge.TryGetUnixPath(scriptWin);
             string startedUnix = WinePathBridge.TryGetUnixPath(startedWin);
+            string pidUnix = WinePathBridge.TryGetUnixPath(pidWin);
             string outUnix = WinePathBridge.TryGetUnixPath(outWin);
             string doneTmpUnix = WinePathBridge.TryGetUnixPath(doneTmpWin);
             string doneUnix = WinePathBridge.TryGetUnixPath(doneWin);
@@ -88,17 +156,31 @@ namespace WineFilePicker
 
             string commandLine = BuildDialogShellCommand(backend, binaryUnixPath, request, title, startUnixPath);
 
+            var session = new ActiveDialogSession
+            {
+                Request = request,
+                PidFileWin = pidWin
+            };
+
+            lock (ActiveSync)
+            {
+                _activeSession = session;
+            }
+
             try
             {
-                // Write a clean POSIX sh wrapper so all arguments (spaces, quotes, wildcards, Unicode)
-                // are passed verbatim without cmd/start.exe escaping corruption, and results are returned
-                // reliably even if start.exe detaches on certain Wine/Proton builds.
+                // Write a clean POSIX sh wrapper that runs the dialog, records its exact Linux PID
+                // (so dropping a file onto Koikatsu can close the dialog cleanly), and atomically
+                // writes the exit code to .done when finished.
                 var script = new StringBuilder();
                 script.Append("#!/bin/sh\n");
                 script.Append(": > ").Append(ShellQuote(startedUnix)).Append('\n');
                 script.Append(commandLine)
                       .Append(" > ").Append(ShellQuote(outUnix))
-                      .Append(" 2>/dev/null\n");
+                      .Append(" 2>/dev/null &\n");
+                script.Append("pid=$!\n");
+                script.Append("printf '%d\\n' \"$pid\" > ").Append(ShellQuote(pidUnix)).Append('\n');
+                script.Append("wait \"$pid\"\n");
                 script.Append("rc=$?\n");
                 script.Append("printf '%d\\n' \"$rc\" > ").Append(ShellQuote(doneTmpUnix)).Append('\n');
                 script.Append("mv -f ").Append(ShellQuote(doneTmpUnix)).Append(' ').Append(ShellQuote(doneUnix)).Append('\n');
@@ -114,11 +196,13 @@ namespace WineFilePicker
                     return new DialogLaunchResult { Handled = false };
                 }
 
-                // Wait for the atomic .done file to appear.
-                // Guard against start.exe failing before /bin/sh ever runs by checking .started.
+                // Wait for either the native dialog (.done) OR a Drag & Drop delivery onto Koikatsu.
                 DateTime? procExitAt = null;
                 while (!_shuttingDown)
                 {
+                    if (session.CompletedByDrop)
+                        break;
+
                     if (File.Exists(doneWin))
                         break;
 
@@ -140,6 +224,14 @@ namespace WineFilePicker
                     }
 
                     Thread.Sleep(40);
+                }
+
+                if (session.CompletedByDrop)
+                {
+                    string[] dropped = session.DroppedPaths;
+                    if (dropped != null && dropped.Length > 0)
+                        RememberDirectory(request, dropped[0]);
+                    return new DialogLaunchResult { Handled = true, Paths = dropped };
                 }
 
                 if (_shuttingDown || !File.Exists(doneWin))
@@ -180,11 +272,35 @@ namespace WineFilePicker
             }
             finally
             {
-                TryDelete(scriptWin);
-                TryDelete(startedWin);
-                TryDelete(outWin);
-                TryDelete(doneTmpWin);
-                TryDelete(doneWin);
+                lock (ActiveSync)
+                {
+                    if (_activeSession == session)
+                        _activeSession = null;
+                }
+
+                if (!session.CompletedByDrop)
+                {
+                    TryDelete(scriptWin);
+                    TryDelete(startedWin);
+                    TryDelete(pidWin);
+                    TryDelete(outWin);
+                    TryDelete(doneTmpWin);
+                    TryDelete(doneWin);
+                }
+                else
+                {
+                    // Let the SIGTERM'd dialog finish exiting before cleaning up temp files
+                    ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        Thread.Sleep(1500);
+                        TryDelete(scriptWin);
+                        TryDelete(startedWin);
+                        TryDelete(pidWin);
+                        TryDelete(outWin);
+                        TryDelete(doneTmpWin);
+                        TryDelete(doneWin);
+                    });
+                }
             }
         }
 
@@ -589,6 +705,83 @@ namespace WineFilePicker
         {
             if (value == null) return "''";
             return "'" + value.Replace("'", "'\\''") + "'";
+        }
+
+        private static string[] ResolveDroppedPathsForRequest(IList<string> droppedFiles, NativeDialogRequest request)
+        {
+            var results = new List<string>(droppedFiles.Count);
+            for (int i = 0; i < droppedFiles.Count; i++)
+            {
+                string raw = droppedFiles[i];
+                if (WinePathBridge.IsNullOrWhiteSpace(raw)) continue;
+                string path = raw.Trim();
+
+                if (request != null && request.Mode == DialogMode.SelectFolder)
+                {
+                    if (Directory.Exists(path))
+                    {
+                        results.Add(path);
+                        break;
+                    }
+                    try
+                    {
+                        string parent = Path.GetDirectoryName(path);
+                        if (!WinePathBridge.IsNullOrWhiteSpace(parent) && Directory.Exists(parent))
+                        {
+                            results.Add(parent);
+                            break;
+                        }
+                    }
+                    catch { }
+                }
+                else
+                {
+                    if (File.Exists(path))
+                    {
+                        results.Add(path);
+                        if (request == null || request.Mode != DialogMode.OpenMultipleFiles)
+                            break;
+                    }
+                }
+            }
+
+            return results.Count > 0 ? results.ToArray() : null;
+        }
+
+        private static void TryKillDialogProcess(string pidFileWin)
+        {
+            if (WinePathBridge.IsNullOrWhiteSpace(pidFileWin))
+                return;
+
+            try
+            {
+                // Briefly wait if the wrapper script is still writing the PID file
+                for (int i = 0; i < 15 && !File.Exists(pidFileWin); i++)
+                    Thread.Sleep(30);
+
+                if (!File.Exists(pidFileWin))
+                    return;
+
+                string pidText = File.ReadAllText(pidFileWin, Utf8NoBom).Trim();
+                if (!int.TryParse(pidText, out int pid) || pid <= 1)
+                    return;
+
+                string killBin = ResolveUnixBinary("kill") ?? "/bin/kill";
+                string startExe = FindWineStartExe();
+                var psi = new ProcessStartInfo
+                {
+                    FileName = startExe,
+                    Arguments = $"/unix {QuoteWinArg(killBin)} -TERM {pid}",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                Process.Start(psi);
+            }
+            catch (Exception ex)
+            {
+                WineFilePickerPlugin.Log?.LogDebug($"Could not auto-close native Linux dialog process: {ex.Message}");
+            }
         }
 
         private static void TryDelete(string path)

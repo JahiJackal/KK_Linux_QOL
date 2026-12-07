@@ -21,6 +21,7 @@ namespace WineFilePicker
         internal static ManualLogSource Log { get; private set; }
         internal static ConfigEntry<bool> EnabledConfig;
         internal static ConfigEntry<LinuxDialogBackend> DialogBackend;
+        internal static ConfigEntry<bool> EnableDragAndDrop;
         internal static ConfigEntry<bool> RememberLastDirectory;
         internal static ConfigEntry<bool> SanitizeEnvironment;
         internal static ConfigEntry<bool> ForceEnableOnWindows;
@@ -58,6 +59,12 @@ namespace WineFilePicker
                 "Dialog Backend",
                 LinuxDialogBackend.Auto,
                 "Native Linux dialog tool to launch. Auto prefers kdialog on KDE/Plasma/LXQt and zenity on GNOME/GTK/Wayland, with automatic fallback.");
+
+            EnableDragAndDrop = Config.Bind(
+                "General",
+                "Enable Drag and Drop",
+                true,
+                "Allow dragging and dropping a file onto the game window while the native Linux file picker is open (auto-closes the native dialog and accepts the dropped file; requires the DragAndDrop mod).");
 
             RememberLastDirectory = Config.Bind(
                 "General",
@@ -108,6 +115,12 @@ namespace WineFilePicker
             {
                 Log.LogWarning($"{PluginName} v{Version} loaded on {WinePathBridge.RuntimeDescription}, but neither kdialog, zenity, nor yad was found.");
             }
+        }
+
+        private void Start()
+        {
+            if (IsActive)
+                DialogHooks.TryPatchDragAndDrop(logIfMissing: true);
         }
 
         private void Update()

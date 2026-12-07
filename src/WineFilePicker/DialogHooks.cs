@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using System.Threading;
 using HarmonyLib;
 using KKAPI.Utilities;
@@ -8,6 +10,7 @@ namespace WineFilePicker
     internal static class DialogHooks
     {
         private static Harmony _harmony;
+        public static bool IsDragAndDropHooked { get; private set; }
 
         public static void Apply(string harmonyId)
         {
@@ -102,12 +105,87 @@ namespace WineFilePicker
             {
                 WineFilePickerPlugin.Log.LogWarning($"Failed to patch SystemFileDialog.ShowDialog: {ex.Message}");
             }
+            // 4. Optional: Patch DragAndDrop mod so dropping a file onto Koikatsu while a native dialog
+            // is open accepts the dropped file and automatically closes the native dialog.
+            TryPatchDragAndDrop(logIfMissing: false);
+        }
+
+        public static void TryPatchDragAndDrop(bool logIfMissing)
+        {
+            if (IsDragAndDropHooked || _harmony == null)
+                return;
+
+            try
+            {
+                MethodInfo onFiles = AccessTools.Method("DragAndDrop.DragAndDrop:OnFiles");
+                if (onFiles != null)
+                {
+                    var hm = new HarmonyMethod(typeof(DialogHooks), nameof(Prefix_DragAndDrop_OnFiles)) { priority = Priority.First };
+                    _harmony.Patch(onFiles, prefix: hm);
+                    IsDragAndDropHooked = true;
+                    WineFilePickerPlugin.Log.LogInfo("Patched DragAndDrop.DragAndDrop.OnFiles (drag-and-drop works seamlessly with native file picker).");
+                }
+                else if (logIfMissing)
+                {
+                    WineFilePickerPlugin.Log.LogDebug("DragAndDrop mod not detected; continuing with native Linux file picker only.");
+                }
+            }
+            catch (Exception ex)
+            {
+                WineFilePickerPlugin.Log.LogWarning($"Failed to patch DragAndDrop.OnFiles: {ex.Message}");
+            }
         }
 
         public static void Unpatch()
         {
             _harmony?.UnpatchSelf();
             _harmony = null;
+            IsDragAndDropHooked = false;
+        }
+
+        /// <summary>
+        /// If a legacy DragAndDropBridge DLL is also installed, clears its waiting overlay whenever
+        /// WineFilePicker handles or finishes a dialog so the overlay never stays stuck on screen.
+        /// </summary>
+        internal static void DismissLegacyDragBridgeOverlay()
+        {
+            try
+            {
+                Type bridgeType = AccessTools.TypeByName("DragBridge");
+                if (bridgeType == null) return;
+
+                var flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic;
+                FieldInfo waitingField = bridgeType.GetField("_isWaiting", flags);
+                FieldInfo callbackField = bridgeType.GetField("_pendingCallback", flags);
+                if (waitingField != null && waitingField.FieldType == typeof(bool))
+                    waitingField.SetValue(null, false);
+                if (callbackField != null)
+                    callbackField.SetValue(null, null);
+            }
+            catch { }
+        }
+
+        [HarmonyPriority(Priority.First)]
+        private static bool Prefix_DragAndDrop_OnFiles(List<string> aFiles)
+        {
+            if (!WineFilePickerPlugin.IsActive ||
+                WineFilePickerPlugin.EnableDragAndDrop == null ||
+                !WineFilePickerPlugin.EnableDragAndDrop.Value ||
+                !LinuxFileDialogLauncher.HasActiveDialog)
+            {
+                return true;
+            }
+
+            if (aFiles == null || aFiles.Count == 0)
+                return true;
+
+            if (LinuxFileDialogLauncher.TryDeliverDroppedFiles(aFiles))
+            {
+                DismissLegacyDragBridgeOverlay();
+                return false;
+            }
+
+            return true;
         }
 
         [HarmonyPriority(Priority.First)]
@@ -130,12 +208,14 @@ namespace WineFilePicker
 
             var request = BuildOpenFileDialogRequest(title, initialDir, filter, defaultExt, flags, defaultFilename: null);
             WineFilePickerPlugin.Log.LogInfo($"Intercepted OpenFileDialog.Show: \"{request.GetEffectiveTitle()}\"");
+            DismissLegacyDragBridgeOverlay();
 
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 var res = LinuxFileDialogLauncher.ShowDialog(request);
                 WineFilePickerPlugin.EnqueueMainThreadAction(() =>
                 {
+                    DismissLegacyDragBridgeOverlay();
                     try { onAccept(res.Handled ? res.Paths : null); }
                     catch (Exception ex)
                     {

@@ -19,6 +19,7 @@ Intercepts KKAPI file dialogs under Wine/Proton and opens your **native Linux fi
 - Automatically converts Windows/Wine paths <-> native Linux paths via `kernel32!wine_get_unix_file_name` and `kernel32!wine_get_dos_file_name` (UTF-8 safe).
 - Strips Steam Runtime / Proton `LD_LIBRARY_PATH` & `LD_PRELOAD` overrides via `/usr/bin/env` so host Qt/GTK dialogs never crash.
 - Remembers last visited folders per dialog starting location and automatically appends default extensions on Save.
+- **Built-in Drag & Drop support** when the `DragAndDrop` mod is installed: drop a file onto the game window while the native Linux picker is open to immediately accept it and automatically close the native dialog.
 - Stays completely inactive on native Windows.
 - Test hotkey: `Ctrl+Shift+O` (configurable in BepInEx Configuration Manager).
 - Requires: `KKAPI` (for KK) or `KKSAPI` (for KKS), and `kdialog`, `zenity`, or `yad` installed on Linux.
