@@ -13,13 +13,13 @@ This launcher is a binary, you should drop it down on your Koikatsu folder, and 
 - Pipes the logs from BepInEx into a terminal directly.
 
 ### 2. `WineFilePicker` (`KK_WineFilePicker.dll` / `KKS_WineFilePicker.dll`)
-Intercepts KKAPI file dialogs under Wine/Proton and opens your **native Linux file picker** (`kdialog` on KDE/Plasma, `zenity` on GNOME/GTK/Wayland, or `yad`) instead of Wine's Win32 dialog.
+Intercepts KKAPI file dialogs under Wine/Proton with a dark **Drag & Drop + Browse** overlay and launches your **native Linux file picker** (`kdialog` on KDE/Plasma, `zenity` on GNOME/GTK/Wayland, or `yad`) instead of Wine's Win32 dialog.
 
+- **Drop-or-Browse overlay**: Dims the screen with a 4K-scaled **`Drag & Drop File Here`** overlay, a **`Browse Files...`** button (opens your native Linux picker), and **`Cancel (Esc)`**. Toggle **`Show Drop Overlay First`** off in BepInEx Configuration Manager (F1) if you prefer jumping straight into `kdialog`/`zenity`.
 - Supports **Open File**, **Open Multiple Files**, **Save File**, and **Select Folder** (both async `OpenFileDialog.Show` and sync `OpenFileDialog.ShowDialog` / `SystemFileDialog.ShowDialog`, even on the Unity main thread).
-- Automatically converts Windows/Wine paths <-> native Linux paths via `kernel32!wine_get_unix_file_name` and `kernel32!wine_get_dos_file_name` (UTF-8 safe).
-- Strips Steam Runtime / Proton `LD_LIBRARY_PATH` & `LD_PRELOAD` overrides via `/usr/bin/env` so host Qt/GTK dialogs never crash.
+- Automatically detects KDE/Plasma (`kdialog`) vs GNOME/GTK (`zenity`) with `yad` fallback, converts Windows/Wine paths <-> native Linux paths via `kernel32!wine_get_unix_file_name` and `kernel32!wine_get_dos_file_name` (UTF-8 safe), and strips Steam Runtime / Proton `LD_LIBRARY_PATH` & `LD_PRELOAD` overrides via `/usr/bin/env`.
 - Remembers last visited folders per dialog starting location and automatically appends default extensions on Save.
-- **Built-in Drag & Drop support** when the `DragAndDrop` mod is installed: drop a file onto the game window while the native Linux picker is open to immediately accept it and automatically close the native dialog.
+- **Built-in Drag & Drop support** when the `DragAndDrop` mod is installed (note: desktop drag-and-drop into Wine requires standard Wine/XWayland—Gamescope and Wine's native Wayland driver do not forward host file drops).
 - Stays completely inactive on native Windows.
 - Test hotkey: `Ctrl+Shift+O` (configurable in BepInEx Configuration Manager).
 - Requires: `KKAPI` (for KK) or `KKSAPI` (for KKS), and `kdialog`, `zenity`, or `yad` installed on Linux.
@@ -35,8 +35,8 @@ This plugin intercepts when the game wants to open a file dialog and instead ope
 - Requires: `KKAPI` (for KK) or `KKSAPI` (for KKS).
 
 ### 4. `DragAndDropBridge` (`KK_DragAndDropBridge.dll` / `KKS_DragAndDropBridge.dll`)
-This was my first plugin to fix the issue above, and it enables you to drag and drop into any time Koikatsu expects a file, if a file dialog would be opened, you can drag and drop a file into it. You don't need the above plugin to use it, and this one can be used on Windows.
-- Use **either** `InGameFilePicker` **or** `DragAndDropBridge` (not both at the same time — `InGameFilePicker` already includes drag-and-drop).
+This was my first plugin to fix the issue above, and it enables you to drag and drop into any time Koikatsu expects a file, if a file dialog would be opened, you can drag and drop a file into it. You don't need the above plugins to use it, and this one can be used on Windows.
+- Automatically yields if `WineFilePicker` or `InGameFilePicker` is installed (both already include built-in drag-and-drop).
 - Requires: `KKAPI` / `KKSAPI` and the `DragAndDrop` mod.
 
 ### 5. `WineFolderOpener` (`KK_WineFolderOpener.dll` / `KKS_WineFolderOpener.dll`)
@@ -50,11 +50,11 @@ This one detects if the game is running on wine and when the game wants to open 
 
 ## Recommended Setup
 
-Drop these into `BepInEx/plugins/` (or extract `KK_Linux_QOL.zip` / `KKS_Linux_QOL.zip` from Releases directly into your game directory):
+Download **`KK_Linux_QOL.zip`** (Koikatsu) or **`KKS_Linux_QOL.zip`** (Koikatsu Sunshine) from Releases and extract `BepInEx/` directly into your game directory:
 - **Koikatsu (KK)**: `KK_WineFilePicker.dll` + `KK_WineFolderOpener.dll`
 - **Koikatsu Sunshine (KKS)**: `KKS_WineFilePicker.dll` + `KKS_WineFolderOpener.dll`
 
-*(Use **only one** file-picker plugin at a time: `WineFilePicker` for your native Linux file dialog, `InGameFilePicker` for the in-game browser, or `DragAndDropBridge` for drag-and-drop only.)*
+Each ZIP also includes `Optional_Alternative_FilePickers/` (`InGameFilePicker` and `DragAndDropBridge`) in case you prefer one of those instead of `WineFilePicker`. *(Use only one file-picker plugin at a time.)*
 
 ## Building from Source
 
