@@ -2,7 +2,7 @@
 
 This project is a mix of plugins and a few apps I have made to try and make Koikatsu feel more native to linux as much as possible. Some plugins will detect if the game is running on linux to improve the experience. And the launcher should help set up Koikatsu to run with the best possible configs from the start.
 
-## In this repo
+## Recommended
 
 ### 1. Koikatsu Linux Launcher
 This launcher is a binary, you should drop it down on your Koikatsu folder, and it should have all the options you need to make sure the game is running perfectly on your machine.
@@ -24,7 +24,20 @@ Intercepts KKAPI file dialogs under Wine/Proton with a dark **Drag & Drop + Brow
 - Test hotkey: `Ctrl+Shift+O` (configurable in BepInEx Configuration Manager).
 - Requires: `KKAPI` (for KK) or `KKSAPI` (for KKS), and `kdialog`, `zenity`, or `yad` installed on Linux.
 
-### 3. `InGameFilePicker` (`KK_InGameFilePicker.dll` / `KKS_InGameFilePicker.dll`)
+### 3. `WineFolderOpener` (`KK_WineFolderOpener.dll` / `KKS_WineFolderOpener.dll`)
+This one detects if the game is running on wine and when the game wants to open a folder, or show where a file is, it will instead open the respective native Linux File Manager instead, making the experience seem much more native.
+
+- Translates Windows paths to native Linux paths using `kernel32.dll!wine_get_unix_file_name` (UTF-8 safe).
+- Strips Steam Runtime / Proton `LD_LIBRARY_PATH` & `LD_PRELOAD` vars via `/usr/bin/env` so host Qt/GTK file managers (Dolphin, Nautilus, Thunar, Nemo, etc.) don't crash.
+- Supports highlighting exact files (`/select,<file>`) via FreeDesktop D-Bus `org.freedesktop.FileManager1.ShowItems`, with automatic fallback to `xdg-open`.
+- Stays completely inactive on native Windows. Does **not** interfere with file dialogs or web URLs.
+- Test hotkey: `Ctrl+Shift+E` (opens `UserData`).
+
+## Optional / Alternative Plugins
+
+Included in `Optional_Alternative_FilePickers/` inside each release ZIP. Use **one** of these **instead** of `WineFilePicker` if you prefer:
+
+### 1. `InGameFilePicker` (`KK_InGameFilePicker.dll` / `KKS_InGameFilePicker.dll`)
 This plugin intercepts when the game wants to open a file dialog and instead opens an ingame file browser. Why? Because Wine File Explorer is shit and I thought the AI would be able to make something better than that. For that I feel like it is an improvement.
 
 - Dark modal window with full background input blocking, draggable/resizable frame, Back/Forward/Up history, breadcrumbs, editable path bar (with automatic Linux `/home/...` & `~/...` -> Wine `Z:\` translation), search, bookmarks, `+Folder`, and overwrite prompts.
@@ -34,19 +47,10 @@ This plugin intercepts when the game wants to open a file dialog and instead ope
 - Test hotkey: `Ctrl+Shift+O` (configurable in BepInEx Configuration Manager).
 - Requires: `KKAPI` (for KK) or `KKSAPI` (for KKS).
 
-### 4. `DragAndDropBridge` (`KK_DragAndDropBridge.dll` / `KKS_DragAndDropBridge.dll`)
+### 2. `DragAndDropBridge` (`KK_DragAndDropBridge.dll` / `KKS_DragAndDropBridge.dll`)
 This was my first plugin to fix the issue above, and it enables you to drag and drop into any time Koikatsu expects a file, if a file dialog would be opened, you can drag and drop a file into it. You don't need the above plugins to use it, and this one can be used on Windows.
 - Automatically yields if `WineFilePicker` or `InGameFilePicker` is installed (both already include built-in drag-and-drop).
 - Requires: `KKAPI` / `KKSAPI` and the `DragAndDrop` mod.
-
-### 5. `WineFolderOpener` (`KK_WineFolderOpener.dll` / `KKS_WineFolderOpener.dll`)
-This one detects if the game is running on wine and when the game wants to open a folder, or show where a file is, it will instead open the respective native Linux File Manager instead, making the experience seem much more native.
-
-- Translates Windows paths to native Linux paths using `kernel32.dll!wine_get_unix_file_name` (UTF-8 safe).
-- Strips Steam Runtime / Proton `LD_LIBRARY_PATH` & `LD_PRELOAD` vars via `/usr/bin/env` so host Qt/GTK file managers (Dolphin, Nautilus, Thunar, Nemo, etc.) don't crash.
-- Supports highlighting exact files (`/select,<file>`) via FreeDesktop D-Bus `org.freedesktop.FileManager1.ShowItems`, with automatic fallback to `xdg-open`.
-- Stays completely inactive on native Windows. Does **not** interfere with file dialogs or web URLs.
-- Test hotkey: `Ctrl+Shift+E` (opens `UserData`).
 
 ## Recommended Setup
 
