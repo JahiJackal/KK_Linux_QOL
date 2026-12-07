@@ -387,6 +387,9 @@ QWidget* MainWindow::buildFoldersTab() {
                     openPathInHost(m_config.effectiveWinePrefix());
                 } else if (relPath == QStringLiteral("$BEPLOG")) {
                     openBepInExLog();
+                } else if (relPath == QStringLiteral("$VIDEOEXPORT") && !m_game.directory.isEmpty()) {
+                    const QString outDir = QDir(m_game.directory).filePath(QStringLiteral("UserData/VideoExport/Output"));
+                    openPathInHost(QFileInfo::exists(outDir) ? outDir : QDir(m_game.directory).filePath(QStringLiteral("UserData/VideoExport")));
                 } else if (!m_game.directory.isEmpty()) {
                     const QString target = relPath.isEmpty() ? m_game.directory : QDir(m_game.directory).filePath(relPath);
                     openPathInHost(target);
@@ -401,27 +404,31 @@ QWidget* MainWindow::buildFoldersTab() {
         layout->addWidget(card);
     };
 
-    addFolderCard(QStringLiteral("SCENES, CHARACTERS & MEDIA"), {
+    addFolderCard(QStringLiteral("SCENES & CHARACTERS"), {
         {QStringLiteral("🎬  Studio Scenes"), QStringLiteral("UserData/studio/scene")},
         {QStringLiteral("👤  Characters (All)"), QStringLiteral("UserData/chara")},
         {QStringLiteral("👩  Female Characters"), QStringLiteral("UserData/chara/female")},
         {QStringLiteral("👨  Male Characters"), QStringLiteral("UserData/chara/male")},
         {QStringLiteral("👗  Coordinates / Outfits"), QStringLiteral("UserData/coordinate")},
-        {QStringLiteral("📸  Screenshots"), QStringLiteral("UserData/cap")}
+        {QStringLiteral("🎨  Overlays"), QStringLiteral("UserData/Overlays")}
+    });
+
+    addFolderCard(QStringLiteral("OUTPUT"), {
+        {QStringLiteral("📸  Screenshots"), QStringLiteral("UserData/cap")},
+        {QStringLiteral("🎥  VideoExport"), QStringLiteral("$VIDEOEXPORT")}
     });
 
     addFolderCard(QStringLiteral("PLUGINS & MODS"), {
         {QStringLiteral("🧩  Plugins"), QStringLiteral("BepInEx/plugins")},
         {QStringLiteral("📦  Mods (Zipmods)"), QStringLiteral("mods")},
         {QStringLiteral("⚙️  BepInEx Config"), QStringLiteral("BepInEx/config")},
-        {QStringLiteral("🎨  Overlays"), QStringLiteral("UserData/Overlays")}
+        {QStringLiteral("📄  BepInEx Log"), QStringLiteral("$BEPLOG")}
     });
 
     addFolderCard(QStringLiteral("GAME & SYSTEM"), {
         {QStringLiteral("📁  Koikatsu Root"), QString()},
         {QStringLiteral("📂  UserData"), QStringLiteral("UserData")},
-        {QStringLiteral("🍷  Wine Prefix"), QStringLiteral("$PREFIX")},
-        {QStringLiteral("📄  BepInEx Log"), QStringLiteral("$BEPLOG")}
+        {QStringLiteral("🍷  Wine Prefix"), QStringLiteral("$PREFIX")}
     });
 
     layout->addStretch();
@@ -1371,6 +1378,9 @@ void MainWindow::refreshFolderButtons() {
             fullPath = m_config.effectiveWinePrefix();
         } else if (item.relativePath == QStringLiteral("$BEPLOG")) {
             fullPath = m_game.directory.isEmpty() ? QString() : QDir(m_game.directory).filePath(QStringLiteral("BepInEx/LogOutput.log"));
+        } else if (item.relativePath == QStringLiteral("$VIDEOEXPORT") && !m_game.directory.isEmpty()) {
+            const QString outDir = QDir(m_game.directory).filePath(QStringLiteral("UserData/VideoExport/Output"));
+            fullPath = QFileInfo::exists(outDir) ? outDir : QDir(m_game.directory).filePath(QStringLiteral("UserData/VideoExport"));
         } else if (!m_game.directory.isEmpty()) {
             fullPath = item.relativePath.isEmpty() ? m_game.directory : QDir(m_game.directory).filePath(item.relativePath);
         }
