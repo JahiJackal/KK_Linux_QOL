@@ -984,16 +984,28 @@ void MainWindow::populateResolutions() {
 
 void MainWindow::populateMonitors() {
     m_displayCombo->clear();
-    const auto screens = QGuiApplication::screens();
+    QList<QScreen*> screens = QGuiApplication::screens();
     if (screens.isEmpty()) {
         m_displayCombo->addItem(QStringLiteral("Display 0 (Primary)"), 0);
         return;
     }
+
+    // Match Windows / Wine / Unity monitor ordering: Display 0 is always the Primary monitor.
+    // On Wayland, QGuiApplication::screens() uses connector/bind order rather than putting primary first.
+    QScreen* primary = QGuiApplication::primaryScreen();
+    if (primary && screens.contains(primary)) {
+        screens.removeOne(primary);
+        screens.prepend(primary);
+    }
+
     for (int i = 0; i < screens.size(); ++i) {
         QScreen* s = screens[i];
         const int w = qRound(s->geometry().width() * s->devicePixelRatio());
         const int h = qRound(s->geometry().height() * s->devicePixelRatio());
-        m_displayCombo->addItem(QStringLiteral("Display %1 — %2 (%3×%4)").arg(i).arg(s->name()).arg(w).arg(h), i);
+        const QString suffix = (s == primary) ? QStringLiteral("  ★ Primary") : QString();
+        m_displayCombo->addItem(
+            QStringLiteral("Display %1 — %2 (%3×%4)%5").arg(i).arg(s->name()).arg(w).arg(h).arg(suffix),
+            i);
     }
 }
 

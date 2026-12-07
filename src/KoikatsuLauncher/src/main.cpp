@@ -125,8 +125,10 @@ static int runSelfTests() {
     check(overrides.contains(QStringLiteral("winhttp=n,b")) && overrides.contains(QStringLiteral("d3d11=n,b")),
           QStringLiteral("WINEDLLOVERRIDES includes winhttp & DXVK"));
     check(cmd.environment.value(QStringLiteral("DXVK_HUD")) == QStringLiteral("fps"), QStringLiteral("DXVK_HUD applied"));
-    check(cmd.arguments.contains(QStringLiteral("-popupwindow")) && cmd.arguments.contains(QStringLiteral("-screen-width")),
-          QStringLiteral("Unity borderless & screen CLI flags applied"));
+    check(cmd.arguments.contains(QStringLiteral("-popupwindow")) &&
+              cmd.arguments.contains(QStringLiteral("-screen-width")) &&
+              cmd.arguments.contains(QStringLiteral("-monitor")),
+          QStringLiteral("Unity borderless, screen, and -monitor CLI flags applied"));
 
     // 5. Native Wine Wayland strips DISPLAY cleanly
     cfg.useWineWayland = true;

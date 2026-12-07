@@ -641,6 +641,10 @@ LaunchCommand WineManager::buildLaunchCommand(
             chain << QStringLiteral("-screen-width") << QString::number(setup.width);
             chain << QStringLiteral("-screen-height") << QString::number(setup.height);
         }
+        if (setup.display >= 0) {
+            // Unity's -monitor CLI flag is 1-indexed (1 = Display 0 / Primary, 2 = Display 1, etc.)
+            chain << QStringLiteral("-monitor") << QString::number(setup.display + 1);
+        }
         if (!setup.fullScreen && config.borderlessWindow) {
             chain << QStringLiteral("-popupwindow");
         }
