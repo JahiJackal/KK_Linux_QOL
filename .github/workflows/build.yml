@@ -46,26 +46,37 @@ jobs:
             test -f "$f"
           done
 
-      - name: Package individual & bundle ZIPs
+      - name: Package KK and KKS ZIPs
         run: |
           mkdir -p dist/out
 
-          # Individual plugin packages
           for game in KK KKS; do
-            for plugin in InGameFilePicker DragAndDropBridge WineFolderOpener WineFilePicker; do
-              stage="dist/stage_${game}_${plugin}"
-              mkdir -p "${stage}/BepInEx/plugins"
-              cp "bin/Release/${game}/${game}_${plugin}.dll" "${stage}/BepInEx/plugins/"
-              (cd "${stage}" && zip -r "../out/${game}_${plugin}.zip" BepInEx)
-              cp "bin/Release/${game}/${game}_${plugin}.dll" dist/out/
-            done
+            stage="dist/${game}_Linux_QOL"
+            mkdir -p "${stage}/BepInEx/plugins" "${stage}/Optional_Alternative_FilePickers"
 
-            # Recommended bundle (WineFilePicker + WineFolderOpener)
-            bundle="dist/bundle_${game}"
-            mkdir -p "${bundle}/BepInEx/plugins"
-            cp "bin/Release/${game}/${game}_WineFilePicker.dll" "${bundle}/BepInEx/plugins/"
-            cp "bin/Release/${game}/${game}_WineFolderOpener.dll" "${bundle}/BepInEx/plugins/"
-            (cd "${bundle}" && zip -r "../out/${game}_Linux_QOL_Bundle.zip" BepInEx)
+            # Recommended native Linux setup (extract BepInEx/ directly into your game folder)
+            cp "bin/Release/${game}/${game}_WineFilePicker.dll" "${stage}/BepInEx/plugins/"
+            cp "bin/Release/${game}/${game}_WineFolderOpener.dll" "${stage}/BepInEx/plugins/"
+
+            # Optional alternative file pickers (use instead of WineFilePicker, not alongside it)
+            cp "bin/Release/${game}/${game}_InGameFilePicker.dll" "${stage}/Optional_Alternative_FilePickers/"
+            cp "bin/Release/${game}/${game}_DragAndDropBridge.dll" "${stage}/Optional_Alternative_FilePickers/"
+
+            cat > "${stage}/README.txt" <<EOF
+          ${game} Linux QOL Plugins
+          =========================
+          Recommended setup:
+            Extract the BepInEx/ folder directly into your game root directory.
+            This installs ${game}_WineFilePicker.dll (native Linux file picker + Drag & Drop)
+            and ${game}_WineFolderOpener.dll (native Linux file manager).
+
+          Optional alternatives (Optional_Alternative_FilePickers/):
+            If you prefer the in-game IMGUI browser (${game}_InGameFilePicker.dll) or
+            the minimal drop-only bridge (${game}_DragAndDropBridge.dll), copy ONE of
+            them into BepInEx/plugins/ and remove ${game}_WineFilePicker.dll.
+          EOF
+
+            (cd "${stage}" && zip -r "../out/${game}_Linux_QOL.zip" BepInEx Optional_Alternative_FilePickers README.txt)
           done
 
           ls -lh dist/out/
@@ -74,7 +85,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: KK_Linux_QOL-Plugins
-          path: dist/out/*
+          path: dist/out/*.zip
 
   build-launcher:
     name: Build Koikatsu Linux Launcher (AppImage)
@@ -159,11 +170,9 @@ jobs:
             **Koikatsu Linux Launcher (drop into your Koikatsu folder):**
             - `KoikatsuLauncher-x86_64.AppImage`
 
-            **Recommended plugin bundle** (`WineFilePicker` + `WineFolderOpener`):
-            - Koikatsu (KK): `KK_Linux_QOL_Bundle.zip`
-            - Koikatsu Sunshine (KKS): `KKS_Linux_QOL_Bundle.zip`
-
-            Individual plugin ZIPs are also attached below.
+            **BepInEx Plugin Packs** (extract `BepInEx/` into your game folder for the recommended `WineFilePicker` + `WineFolderOpener` setup; alternative pickers are included inside `Optional_Alternative_FilePickers/`):
+            - Koikatsu (KK): `KK_Linux_QOL.zip`
+            - Koikatsu Sunshine (KKS): `KKS_Linux_QOL.zip`
           files: |
             release-assets/*.zip
             release-assets/*.AppImage

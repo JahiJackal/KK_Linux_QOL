@@ -50,7 +50,7 @@ This one detects if the game is running on wine and when the game wants to open 
 
 ## Recommended Setup
 
-Drop these into `BepInEx/plugins/` (or extract the `*_Linux_QOL_Bundle.zip` release directly into your game directory):
+Drop these into `BepInEx/plugins/` (or extract `KK_Linux_QOL.zip` / `KKS_Linux_QOL.zip` from Releases directly into your game directory):
 - **Koikatsu (KK)**: `KK_WineFilePicker.dll` + `KK_WineFolderOpener.dll`
 - **Koikatsu Sunshine (KKS)**: `KKS_WineFilePicker.dll` + `KKS_WineFolderOpener.dll`
 
