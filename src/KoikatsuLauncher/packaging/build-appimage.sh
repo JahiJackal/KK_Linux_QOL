@@ -34,7 +34,7 @@ if [[ ! -x "$LINUXDEPLOY_QT" ]]; then
 fi
 
 export QMAKE="${QMAKE:-$(command -v qmake6 || command -v qmake)}"
-export EXTRA_QT_PLUGINS="tls;svg"
+export EXTRA_QT_PLUGINS="tls;iconengines;imageformats"
 export OUTPUT="$PROJECT_DIR/KoikatsuLauncher-x86_64.AppImage"
 
 APPIMAGE_EXTRACT_AND_RUN=1 "$LINUXDEPLOY" \

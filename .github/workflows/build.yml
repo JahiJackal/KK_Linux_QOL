@@ -99,8 +99,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            build-essential cmake ninja-build curl fuse libfuse2 \
-            qt6-base-dev qt6-svg-dev libqt6svg6 qmake6 \
+            build-essential cmake ninja-build curl file libfuse2 \
+            qt6-base-dev libqt6svg6-dev libqt6svg6 qmake6 \
             libgl1-mesa-dev libxkbcommon-dev
 
       - name: Build, self-test & package AppImage
