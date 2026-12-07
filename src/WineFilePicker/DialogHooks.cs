@@ -170,8 +170,7 @@ namespace WineFilePicker
         {
             if (!WineFilePickerPlugin.IsActive ||
                 WineFilePickerPlugin.EnableDragAndDrop == null ||
-                !WineFilePickerPlugin.EnableDragAndDrop.Value ||
-                !LinuxFileDialogLauncher.HasActiveDialog)
+                !WineFilePickerPlugin.EnableDragAndDrop.Value)
             {
                 return true;
             }
@@ -179,7 +178,7 @@ namespace WineFilePicker
             if (aFiles == null || aFiles.Count == 0)
                 return true;
 
-            if (LinuxFileDialogLauncher.TryDeliverDroppedFiles(aFiles))
+            if (WineFilePickerPlugin.TryHandleDroppedFiles(aFiles))
             {
                 DismissLegacyDragBridgeOverlay();
                 return false;
@@ -203,12 +202,18 @@ namespace WineFilePicker
             if (onAccept == null)
                 throw new ArgumentNullException(nameof(onAccept));
 
-            if (!LinuxFileDialogLauncher.HasAnyNativeBackend(out _))
-                return true;
-
             var request = BuildOpenFileDialogRequest(title, initialDir, filter, defaultExt, flags, defaultFilename: null);
             WineFilePickerPlugin.Log.LogInfo($"Intercepted OpenFileDialog.Show: \"{request.GetEffectiveTitle()}\"");
             DismissLegacyDragBridgeOverlay();
+
+            if (WineFilePickerPlugin.ShouldShowDropOverlayFirst)
+            {
+                WineFilePickerPlugin.EnqueueOverlayRequest(request, onAccept);
+                return false;
+            }
+
+            if (!LinuxFileDialogLauncher.HasAnyNativeBackend(out _))
+                return true;
 
             ThreadPool.QueueUserWorkItem(_ =>
             {
@@ -243,6 +248,23 @@ namespace WineFilePicker
             var request = BuildOpenFileDialogRequest(title, initialDir, filter, defaultExt, flags, defaultFilename);
             WineFilePickerPlugin.Log.LogInfo($"Intercepted OpenFileDialog.ShowDialog: \"{request.GetEffectiveTitle()}\"");
 
+            if (WineFilePickerPlugin.ShouldShowDropOverlayFirst && !WineFilePickerPlugin.IsMainThread)
+            {
+                string[] picked = null;
+                using (var done = new ManualResetEvent(false))
+                {
+                    WineFilePickerPlugin.EnqueueOverlayRequest(request, files =>
+                    {
+                        picked = files;
+                        done.Set();
+                    });
+                    done.WaitOne();
+                }
+
+                __result = picked;
+                return false;
+            }
+
             var res = LinuxFileDialogLauncher.ShowDialog(request);
             if (!res.Handled)
                 return true;
@@ -266,15 +288,34 @@ namespace WineFilePicker
             var request = BuildSystemFileDialogRequest(title, path, fos, filter);
             WineFilePickerPlugin.Log.LogInfo($"Intercepted SystemFileDialog.ShowDialog: \"{request.GetEffectiveTitle()}\"");
 
-            var res = LinuxFileDialogLauncher.ShowDialog(request);
-            if (!res.Handled)
-                return true;
+            string[] chosenPaths;
+            if (WineFilePickerPlugin.ShouldShowDropOverlayFirst && !WineFilePickerPlugin.IsMainThread)
+            {
+                string[] picked = null;
+                using (var done = new ManualResetEvent(false))
+                {
+                    WineFilePickerPlugin.EnqueueOverlayRequest(request, files =>
+                    {
+                        picked = files;
+                        done.Set();
+                    });
+                    done.WaitOne();
+                }
+                chosenPaths = picked;
+            }
+            else
+            {
+                var res = LinuxFileDialogLauncher.ShowDialog(request);
+                if (!res.Handled)
+                    return true;
+                chosenPaths = res.Paths;
+            }
 
-            if (res.Paths != null && res.Paths.Length > 0)
+            if (chosenPaths != null && chosenPaths.Length > 0)
             {
                 result = (fos & SystemFileDialog.FOS.ALLOWMULTISELECT) != 0
-                    ? string.Join("|", res.Paths)
-                    : res.Paths[0];
+                    ? string.Join("|", chosenPaths)
+                    : chosenPaths[0];
                 __result = true;
             }
             else

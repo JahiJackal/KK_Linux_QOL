@@ -50,6 +50,22 @@ namespace WineFilePicker
             }
         }
 
+        public static void CancelActiveNativeDialog()
+        {
+            ActiveDialogSession current;
+            lock (ActiveSync)
+            {
+                current = _activeSession;
+                if (current == null || current.CompletedByDrop)
+                    return;
+                current.DroppedPaths = null;
+                current.CompletedByDrop = true;
+            }
+
+            string pidFile = current.PidFileWin;
+            ThreadPool.QueueUserWorkItem(_ => TryKillDialogProcess(pidFile));
+        }
+
         public static void SignalShutdown()
         {
             _shuttingDown = true;
@@ -534,6 +550,11 @@ namespace WineFilePicker
             return dirUnix;
         }
 
+        internal static void RememberDirectoryForRequest(NativeDialogRequest request, string chosenWinPath)
+        {
+            RememberDirectory(request, chosenWinPath);
+        }
+
         private static void RememberDirectory(NativeDialogRequest request, string chosenWinPath)
         {
             if (WineFilePickerPlugin.RememberLastDirectory == null || !WineFilePickerPlugin.RememberLastDirectory.Value)
@@ -707,7 +728,7 @@ namespace WineFilePicker
             return "'" + value.Replace("'", "'\\''") + "'";
         }
 
-        private static string[] ResolveDroppedPathsForRequest(IList<string> droppedFiles, NativeDialogRequest request)
+        internal static string[] ResolveDroppedPathsForRequest(IList<string> droppedFiles, NativeDialogRequest request)
         {
             var results = new List<string>(droppedFiles.Count);
             for (int i = 0; i < droppedFiles.Count; i++)

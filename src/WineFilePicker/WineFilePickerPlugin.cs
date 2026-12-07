@@ -18,8 +18,13 @@ namespace WineFilePicker
         public const string PluginName = "Wine Native File Picker";
         public const string Version = "1.0.0";
 
+        internal static WineFilePickerPlugin Instance { get; private set; }
         internal static ManualLogSource Log { get; private set; }
+        internal static int MainThreadId { get; private set; }
+        internal static bool IsMainThread => Thread.CurrentThread.ManagedThreadId == MainThreadId;
+
         internal static ConfigEntry<bool> EnabledConfig;
+        internal static ConfigEntry<bool> ShowDropOverlayFirst;
         internal static ConfigEntry<LinuxDialogBackend> DialogBackend;
         internal static ConfigEntry<bool> EnableDragAndDrop;
         internal static ConfigEntry<bool> RememberLastDirectory;
@@ -27,12 +32,24 @@ namespace WineFilePicker
         internal static ConfigEntry<bool> ForceEnableOnWindows;
         internal static ConfigEntry<KeyboardShortcut> TestPickerShortcut;
 
+        private sealed class PendingOverlayItem
+        {
+            public NativeDialogRequest Request;
+            public Action<string[]> Callback;
+        }
+
         private static readonly object QueueSync = new object();
         private static readonly Queue<Action> MainThreadQueue = new Queue<Action>();
+        private static readonly Queue<PendingOverlayItem> OverlayQueue = new Queue<PendingOverlayItem>();
+
+        private DropOverlayWindow _overlay;
 
         internal static bool IsActive =>
             EnabledConfig != null && EnabledConfig.Value &&
             (WinePathBridge.IsWine || (ForceEnableOnWindows != null && ForceEnableOnWindows.Value));
+
+        internal static bool ShouldShowDropOverlayFirst =>
+            Instance != null && ShowDropOverlayFirst != null && ShowDropOverlayFirst.Value;
 
         internal static void EnqueueMainThreadAction(Action action)
         {
@@ -43,16 +60,59 @@ namespace WineFilePicker
             }
         }
 
+        internal static void EnqueueOverlayRequest(NativeDialogRequest request, Action<string[]> callback)
+        {
+            if (request == null) return;
+            lock (QueueSync)
+            {
+                OverlayQueue.Enqueue(new PendingOverlayItem { Request = request, Callback = callback });
+            }
+        }
+
+        internal static bool TryHandleDroppedFiles(IList<string> droppedFiles)
+        {
+            if (droppedFiles == null || droppedFiles.Count == 0)
+                return false;
+
+            // 1. If the dark "Drag & Drop File Here" overlay is waiting for a drop, accept immediately
+            var inst = Instance;
+            if (inst != null && inst._overlay != null && inst._overlay.IsWaitingForDrop)
+            {
+                if (IsMainThread)
+                    return inst._overlay.TryAcceptDrop(droppedFiles);
+
+                var copy = new List<string>(droppedFiles);
+                EnqueueMainThreadAction(() => inst._overlay?.TryAcceptDrop(copy));
+                return true;
+            }
+
+            // 2. If the native Linux dialog is currently open, accept drop and auto-close native dialog
+            if (LinuxFileDialogLauncher.HasActiveDialog)
+            {
+                return LinuxFileDialogLauncher.TryDeliverDroppedFiles(droppedFiles);
+            }
+
+            return false;
+        }
+
         private void Awake()
         {
+            Instance = this;
             Log = Logger;
+            MainThreadId = Thread.CurrentThread.ManagedThreadId;
             WinePathBridge.Detect();
 
             EnabledConfig = Config.Bind(
                 "General",
                 "Enabled",
                 true,
-                "Intercept KKAPI file dialogs under Wine/Proton and open your native Linux file picker (kdialog on KDE, zenity on GNOME/GTK, or yad).");
+                "Intercept KKAPI file dialogs under Wine/Proton with a drag-and-drop overlay and native Linux file picker (kdialog on KDE, zenity on GNOME/GTK, or yad).");
+
+            ShowDropOverlayFirst = Config.Bind(
+                "General",
+                "Show Drop Overlay First",
+                true,
+                "When true, dims the screen with a 'Drag & Drop File Here' overlay offering 'Browse Files...' (opens native Linux picker) and 'Cancel'. When false, opens the native Linux picker immediately.");
 
             DialogBackend = Config.Bind(
                 "General",
@@ -64,7 +124,7 @@ namespace WineFilePicker
                 "General",
                 "Enable Drag and Drop",
                 true,
-                "Allow dragging and dropping a file onto the game window while the native Linux file picker is open (auto-closes the native dialog and accepts the dropped file; requires the DragAndDrop mod).");
+                "Allow dragging and dropping a file onto the game window when a file dialog is requested (requires the DragAndDrop mod).");
 
             RememberLastDirectory = Config.Bind(
                 "General",
@@ -104,6 +164,7 @@ namespace WineFilePicker
                     "InGameFilePicker or DragAndDropBridge is also installed! Remove the other file-picker plugin to avoid conflicting hooks.");
             }
 
+            _overlay = new DropOverlayWindow();
             LastDirectoryCache.EnsureLoaded();
             DialogHooks.Apply(GUID);
 
@@ -127,7 +188,23 @@ namespace WineFilePicker
         {
             DrainMainThreadQueue();
 
-            if (IsActive && TestPickerShortcut != null && TestPickerShortcut.Value.IsDown())
+            if (_overlay != null && !_overlay.IsOpen)
+            {
+                PendingOverlayItem next = null;
+                lock (QueueSync)
+                {
+                    if (OverlayQueue.Count > 0)
+                        next = OverlayQueue.Dequeue();
+                }
+
+                if (next != null)
+                {
+                    DialogHooks.DismissLegacyDragBridgeOverlay();
+                    _overlay.Open(next.Request, next.Callback);
+                }
+            }
+
+            if (IsActive && (_overlay == null || !_overlay.IsOpen) && TestPickerShortcut != null && TestPickerShortcut.Value.IsDown())
             {
                 var req = new NativeDialogRequest
                 {
@@ -138,20 +215,38 @@ namespace WineFilePicker
                     Filters = DialogFilterEntry.Parse("Images & Cards (*.png;*.jpg)|*.png;*.jpg;*.jpeg;*.bmp|All Files (*.*)|*.*", true)
                 };
 
-                ThreadPool.QueueUserWorkItem(_ =>
+                Action<string[]> onTestComplete = paths =>
                 {
-                    var res = LinuxFileDialogLauncher.ShowDialog(req);
-                    EnqueueMainThreadAction(() =>
+                    if (paths == null || paths.Length == 0)
+                        Log.LogMessage("Test file picker cancelled.");
+                    else
+                        Log.LogMessage("Test file picker selected: " + string.Join(", ", paths));
+                };
+
+                if (ShouldShowDropOverlayFirst)
+                {
+                    EnqueueOverlayRequest(req, onTestComplete);
+                }
+                else
+                {
+                    ThreadPool.QueueUserWorkItem(_ =>
                     {
-                        if (!res.Handled)
-                            Log.LogWarning("Test native file picker failed to launch.");
-                        else if (res.Paths == null || res.Paths.Length == 0)
-                            Log.LogMessage("Test native file picker cancelled.");
-                        else
-                            Log.LogMessage("Test native file picker selected: " + string.Join(", ", res.Paths));
+                        var res = LinuxFileDialogLauncher.ShowDialog(req);
+                        EnqueueMainThreadAction(() =>
+                        {
+                            if (!res.Handled)
+                                Log.LogWarning("Test native file picker failed to launch.");
+                            else
+                                onTestComplete(res.Paths);
+                        });
                     });
-                });
+                }
             }
+        }
+
+        private void OnGUI()
+        {
+            _overlay?.Draw();
         }
 
         private static void DrainMainThreadQueue()
@@ -176,15 +271,35 @@ namespace WineFilePicker
             }
         }
 
+        private void CancelAllPending()
+        {
+            _overlay?.Cancel();
+            lock (QueueSync)
+            {
+                while (OverlayQueue.Count > 0)
+                {
+                    var item = OverlayQueue.Dequeue();
+                    try { item.Callback?.Invoke(null); }
+                    catch { }
+                }
+            }
+        }
+
         private void OnApplicationQuit()
         {
             LinuxFileDialogLauncher.SignalShutdown();
+            CancelAllPending();
         }
 
         private void OnDestroy()
         {
             LinuxFileDialogLauncher.SignalShutdown();
+            CancelAllPending();
             DialogHooks.Unpatch();
+            _overlay?.Dispose();
+            _overlay = null;
+            if (Instance == this)
+                Instance = null;
         }
     }
 }
