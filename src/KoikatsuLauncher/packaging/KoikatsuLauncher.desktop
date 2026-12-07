@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Koikatsu Linux Launcher
+Comment=Launch and configure Koikatsu / Koikatsu Sunshine & CharaStudio on Linux with DXVK
+Exec=KoikatsuLauncher
+Icon=koikatsu-launcher
+Categories=Game;
+Terminal=false
+StartupWMClass=KoikatsuLauncher

@@ -2,6 +2,11 @@
 bin/
 obj/
 dist/
+build/
+build-release/
+AppDir/
+.appimage-tools/
+*.AppImage
 
 # IDE / Editor files
 .vs/

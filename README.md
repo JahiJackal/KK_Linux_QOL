@@ -1,10 +1,18 @@
 # KK_Linux_QOL
 
-3 plugins I made with the help of AI to improve the experience of using Koikatsu on Linux.
+This project is a mix of plugins and a few apps I have made to try and make Koikatsu feel more native to linux as much as possible. Some plugins will detect if the game is running on linux to improve the experience. And the launcher should help set up Koikatsu to run with the best possible configs from the start.
 
-## Included Plugins
+## In this repo
 
-### 1. `InGameFilePicker` (`KK_InGameFilePicker.dll` / `KKS_InGameFilePicker.dll`)
+### 1. Koikatsu Linux Launcher
+This launcher is a binary, you should drop it down on your Koikatsu folder, and it should have all the options you need to make sure the game is running perfectly on your machine.
+
+- Ensures your wine prefix has all the needed changes and tools.
+- Makes sure Koikatsu is using DXVK
+- Supports Gamescope, MangoHud, Wayland and other important changes.
+- Pipes the logs from BepInEx into a terminal directly.
+
+### 2. `InGameFilePicker` (`KK_InGameFilePicker.dll` / `KKS_InGameFilePicker.dll`)
 This plugin intercepts when the game wants to open a file dialog and instead opens an ingame file browser. Why? Because Wine File Explorer is shit and I thought the AI would be able to make something better than that. For that I feel like it is an improvement.
 
 - Dark modal window with full background input blocking, draggable/resizable frame, Back/Forward/Up history, breadcrumbs, editable path bar (with automatic Linux `/home/...` & `~/...` -> Wine `Z:\` translation), search, bookmarks, `+Folder`, and overwrite prompts.
@@ -14,12 +22,12 @@ This plugin intercepts when the game wants to open a file dialog and instead ope
 - Test hotkey: `Ctrl+Shift+O` (configurable in BepInEx Configuration Manager).
 - Requires: `KKAPI` (for KK) or `KKSAPI` (for KKS).
 
-### 2. `DragAndDropBridge` (`KK_DragAndDropBridge.dll` / `KKS_DragAndDropBridge.dll`)
+### 3. `DragAndDropBridge` (`KK_DragAndDropBridge.dll` / `KKS_DragAndDropBridge.dll`)
 This was my first plugin to fix the issue above, and it enables you to drag and drop into any time Koikatsu expects a file, if a file dialog would be opened, you can drag and drop a file into it. You don't need the above plugin to use it, and this one can be used on Windows.
 - Use **either** `InGameFilePicker` **or** `DragAndDropBridge` (not both at the same time — `InGameFilePicker` already includes drag-and-drop).
 - Requires: `KKAPI` / `KKSAPI` and the `DragAndDrop` mod.
 
-### 3. `WineFolderOpener` (`KK_WineFolderOpener.dll` / `KKS_WineFolderOpener.dll`)
+### 4. `WineFolderOpener` (`KK_WineFolderOpener.dll` / `KKS_WineFolderOpener.dll`)
 This one detects if the game is running on wine and when the game wants to open a folder, or show where a file is, it will instead open the respective native Linux File Manager instead, making the experience seem much more native.
 
 - Translates Windows paths to native Linux paths using `kernel32.dll!wine_get_unix_file_name` (UTF-8 safe).
@@ -38,6 +46,8 @@ Drop these into `BepInEx/plugins/` (or extract the `*_Linux_QOL_Bundle.zip` rele
 
 ## Building from Source
 
+### BepInEx Plugins (KK & KKS)
+
 Requires the **.NET SDK** (tested with .NET 8 SDK targeting `net35` for KK and `net46` for KKS):
 
 ```bash
@@ -54,3 +64,19 @@ All 6 compiled DLLs are output cleanly with no extra dependency files:
   - `KKS_InGameFilePicker.dll`
   - `KKS_DragAndDropBridge.dll`
   - `KKS_WineFolderOpener.dll`
+
+### Koikatsu Linux Launcher
+
+Requires **CMake**, **Ninja** (or Make), a **C++20** compiler, and **Qt6** (`Widgets`, `Network`, `Xml`, `Svg`):
+
+```bash
+cmake -S src/KoikatsuLauncher -B src/KoikatsuLauncher/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build src/KoikatsuLauncher/build
+./src/KoikatsuLauncher/build/KoikatsuLauncher --self-test
+```
+
+To package a portable `KoikatsuLauncher-x86_64.AppImage`:
+
+```bash
+./src/KoikatsuLauncher/packaging/build-appimage.sh
+```

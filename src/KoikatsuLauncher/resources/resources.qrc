@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/">
+        <file>icons/koikatsu-launcher.svg</file>
+        <file>icons/koikatsu-studio.svg</file>
+    </qresource>
+</RCC>

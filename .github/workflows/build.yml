@@ -1,4 +1,4 @@
-name: Build KK_Linux_QOL (KK & KKS)
+name: Build KK_Linux_QOL (Plugins & Launcher)
 
 on:
   push:
@@ -12,7 +12,8 @@ permissions:
   contents: write
 
 jobs:
-  build:
+  build-plugins:
+    name: Build BepInEx Plugins (KK & KKS)
     runs-on: ubuntu-latest
 
     steps:
@@ -67,23 +68,77 @@ jobs:
 
           ls -lh dist/out/
 
-      - name: Upload build artifacts
+      - name: Upload plugin artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: KK_Linux_QOL-KK-KKS
+          name: KK_Linux_QOL-Plugins
           path: dist/out/*
+
+  build-launcher:
+    name: Build Koikatsu Linux Launcher (AppImage)
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt6 & build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential cmake ninja-build curl fuse libfuse2 \
+            qt6-base-dev qt6-svg-dev libqt6svg6 qmake6 \
+            libgl1-mesa-dev libxkbcommon-dev
+
+      - name: Build, self-test & package AppImage
+        run: |
+          chmod +x src/KoikatsuLauncher/packaging/build-appimage.sh
+          ./src/KoikatsuLauncher/packaging/build-appimage.sh
+          ls -lh src/KoikatsuLauncher/KoikatsuLauncher-x86_64.AppImage
+
+      - name: Upload Launcher AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KoikatsuLauncher-Linux-x86_64
+          path: src/KoikatsuLauncher/KoikatsuLauncher-x86_64.AppImage
+
+  release:
+    name: Publish GitHub Release
+    needs: [build-plugins, build-launcher]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download plugin artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: KK_Linux_QOL-Plugins
+          path: release-assets
+
+      - name: Download launcher artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: KoikatsuLauncher-Linux-x86_64
+          path: release-assets
+
+      - name: List release assets
+        run: ls -lh release-assets/
 
       - name: Publish tagged GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/out/*.zip
+            release-assets/*.zip
+            release-assets/*.AppImage
           generate_release_notes: true
           make_latest: true
 
       - name: Update latest tag
-        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
+        if: '!startsWith(github.ref, ''refs/tags/v'')'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -91,19 +146,23 @@ jobs:
           git push -f origin latest
 
       - name: Publish Latest Build GitHub Release
-        if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/tags/v')
+        if: '!startsWith(github.ref, ''refs/tags/v'')'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: Latest Build
           body: |
-            Automated build of **KK_Linux_QOL** for Koikatsu (KK) and Koikatsu Sunshine (KKS) from commit `${{ github.sha }}`.
+            Automated build of **KK_Linux_QOL** (Koikatsu Linux Launcher + KK/KKS BepInEx plugins) from commit `${{ github.sha }}`.
 
-            **Recommended bundle** (`InGameFilePicker` + `WineFolderOpener`):
+            **Koikatsu Linux Launcher (drop into your Koikatsu folder):**
+            - `KoikatsuLauncher-x86_64.AppImage`
+
+            **Recommended plugin bundle** (`InGameFilePicker` + `WineFolderOpener`):
             - Koikatsu (KK): `KK_Linux_QOL_Bundle.zip`
             - Koikatsu Sunshine (KKS): `KKS_Linux_QOL_Bundle.zip`
 
             Individual plugin ZIPs are also attached below.
           files: |
-            dist/out/*.zip
+            release-assets/*.zip
+            release-assets/*.AppImage
           make_latest: true
