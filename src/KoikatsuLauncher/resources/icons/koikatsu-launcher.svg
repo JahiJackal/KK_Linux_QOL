@@ -1,126 +1,88 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
   <defs>
     <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1f1736"/>
-      <stop offset="52%" stop-color="#161c31"/>
-      <stop offset="100%" stop-color="#2c163b"/>
+      <stop offset="0%" stop-color="#2c1440"/>
+      <stop offset="52%" stop-color="#171b30"/>
+      <stop offset="100%" stop-color="#101726"/>
     </linearGradient>
-    <radialGradient id="glow" cx="55%" cy="46%" r="48%">
-      <stop offset="0%" stop-color="#ff4d94" stop-opacity="0.32"/>
-      <stop offset="58%" stop-color="#8b5cf6" stop-opacity="0.12"/>
-      <stop offset="100%" stop-color="#161c31" stop-opacity="0"/>
+    <radialGradient id="backGlow" cx="62%" cy="44%" r="50%">
+      <stop offset="0%" stop-color="#ff4d94" stop-opacity="0.45"/>
+      <stop offset="55%" stop-color="#8b5cf6" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#101726" stop-opacity="0"/>
     </radialGradient>
+    <linearGradient id="silGrad" x1="20%" y1="8%" x2="88%" y2="96%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="62%" stop-color="#ffe2f1"/>
+      <stop offset="100%" stop-color="#f9a8d4"/>
+    </linearGradient>
+    <linearGradient id="hairAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ff66a8"/>
+      <stop offset="100%" stop-color="#818cf8"/>
+    </linearGradient>
     <linearGradient id="rim" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#ff66a8"/>
-      <stop offset="52%" stop-color="#c084fc"/>
-      <stop offset="100%" stop-color="#60a5fa"/>
+      <stop offset="50%" stop-color="#c084fc"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
     </linearGradient>
-    <linearGradient id="hairFill" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ff7ab6" stop-opacity="0.22"/>
-      <stop offset="100%" stop-color="#7c8cf8" stop-opacity="0.14"/>
-    </linearGradient>
-    <linearGradient id="lineMain" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff"/>
-      <stop offset="70%" stop-color="#ffe7f3"/>
-      <stop offset="100%" stop-color="#dceaff"/>
-    </linearGradient>
-    <linearGradient id="pinkAccent" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#ff77b7"/>
-      <stop offset="100%" stop-color="#e11d74"/>
-    </linearGradient>
-    <clipPath id="innerClip">
+    <clipPath id="cardClip">
       <rect x="9.5" y="9.5" width="109" height="109" rx="24.5"/>
     </clipPath>
   </defs>
 
-  <!-- Squircle Base -->
+  <!-- Squircle background -->
   <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bg)"/>
-  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#glow)"/>
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#backGlow)"/>
 
-  <g clip-path="url(#innerClip)">
-    <!-- Soft translucent hair silhouette fill -->
-    <path d="M40 46
-             C25 50 18 65 21 81
-             C24 94 35 102 49 102
-             C41 94 37 83 39 71
-             C42 79 47 86 55 91
-             C52 79 53 67 57 57
-             C58 67 62 74 68 78
-             C64 67 63 54 66 44
-             C71 46 75 50 78 57
-             C82 51 82 45 79 39
-             C86 41 91 44 95 49
-             C93 33 81 22 63 23
-             C47 24 38 33 40 46 Z"
-          fill="url(#hairFill)"/>
+  <g clip-path="url(#cardClip)">
+    <!-- Soft layered flowing back-hair waves (kept cleanly inside rounded squircle) -->
+    <path d="M46 42
+             C32 45 21 59 19 78
+             C18 90 21 101 23 111
+             C31 108 36 101 38 92
+             C38 102 40 109 44 114
+             C50 108 52 98 51 86
+             L54 58 Z"
+          fill="url(#hairAccent)" opacity="0.52"/>
 
-    <!-- Flowing swept ponytail (smooth wave tapering to a crisp tip) -->
-    <path d="M39 45
-             C24 49 17 65 21 82
-             C24 93 34 101 47 101
-             C39 95 36 86 37 74
-             C38 66 40 60 43 55"
-          fill="none" stroke="url(#lineMain)" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M34 55 C27 64 26 77 33 88"
-          fill="none" stroke="#ff7ab6" stroke-width="2.0" stroke-linecap="round" opacity="0.8"/>
+    <!-- Pure Anime Girl Side-Profile Bust Silhouette (long graceful ponytail + delicate face + slender neck) -->
+    <path d="M62 21
+             C64.5 16.5 70.5 16 74.5 19
+             C71 19.2 68.8 20.5 67.6 22.8
+             C79 23.5 89 31 93.5 43
+             C95.5 48.2 96 53.5 95 57.5
+             C93 53 90.2 49.5 87 47.5
+             C89.5 52.5 90.2 57.2 89.2 61
+             C91.2 63.8 93.2 66.5 95.6 69.0
+             C96.3 69.8 95.8 71.0 94.1 71.5
+             C92.8 71.9 92.2 72.6 92.1 73.5
+             C93.2 74.3 93.0 75.5 91.7 76.2
+             C92.3 77.3 91.8 78.7 90.4 79.6
+             C88.8 83.8 84.5 86.8 77.8 87.2
+             C76.2 91.8 76.5 96.8 80.5 101.2
+             C87.5 105.5 93.5 111.5 96.5 118.5
+             L44.5 118.5
+             C47.8 111 54.5 105 63.5 101.2
+             C65.8 97 66.0 91.8 63.8 86.5
+             C60.5 84.2 57.5 81 55.2 77
+             C53.2 88.5 48.5 98.5 39.5 107.5
+             C35.5 111.5 30 114.5 23.5 115.5
+             C30.5 108.5 34.5 99.5 35.2 88.5
+             C31.2 94.5 25.5 98.8 18.5 100.5
+             C24.5 92.5 27.5 82.5 27.8 71.5
+             C28.2 56.5 34.5 46.5 45.5 42.5
+             C43.5 40 43.2 36.8 45.2 34.2
+             C49.5 26.8 55.5 22.5 62 21 Z"
+          fill="url(#silGrad)"/>
 
-    <!-- Back of head curving smoothly into neck & slender shoulders -->
-    <path d="M41 59 C42 72 47 83 55 91"
-          fill="none" stroke="url(#lineMain)" stroke-width="2.8" stroke-linecap="round"/>
-
-    <!-- Neck, shoulders & sailor collar -->
-    <path d="M45 117 C48 107 55 101 64 98 L64 89"
-          fill="none" stroke="url(#lineMain)" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M97 117 C92 107 85 101 77 97 L76 89"
-          fill="none" stroke="url(#lineMain)" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M56 102 L72 115 L84 101"
-          fill="none" stroke="url(#pinkAccent)" stroke-width="2.9" stroke-linecap="round" stroke-linejoin="round"/>
-
-    <!-- Delicate anime side-profile face (refined brow -> petite nose -> soft lips -> tapered chin) -->
-    <path d="M91 51
-             C92.5 55.5 92.5 59.5 91.8 63
-             L96.2 69.2
-             C96.7 70.4 95.8 71.6 93.8 72
-             L92.6 74.2
-             C93.8 75.2 93.4 76.6 91.9 77.3
-             C92.6 78.8 91.6 80.5 90.0 81.4
-             C87.4 86.2 81.5 89.2 74.5 89
-             C69.5 88.8 65.5 86.2 63 82"
-          fill="none" stroke="url(#lineMain)" stroke-width="3.0" stroke-linecap="round" stroke-linejoin="round"/>
-
-    <!-- Graceful anime eye (sweeping lash + iris + catchlight) -->
-    <path d="M75.5 60.8 C80 57.6 86 58.0 89.2 61.2"
-          fill="none" stroke="url(#lineMain)" stroke-width="2.8" stroke-linecap="round"/>
-    <ellipse cx="84.2" cy="64.8" rx="2.7" ry="3.7" fill="url(#pinkAccent)"/>
-    <circle cx="85.2" cy="63.3" r="1.15" fill="#ffffff"/>
-    <path d="M80 69.3 C82.5 70.1 85.5 69.9 87.5 68.8"
-          fill="none" stroke="url(#lineMain)" stroke-width="1.5" stroke-linecap="round" opacity="0.72"/>
-
-    <!-- Ahoge, crown, sweeping anime bangs & cheek-framing strand -->
-    <path d="M62 23.5 C59 14.5 69 12 75.5 18 C70.5 18 66.5 20 65.5 23.5"
-          fill="none" stroke="url(#lineMain)" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M40 46
-             C38 31 48 22.5 64 22.5
-             C81 22.5 93 33 95 49
-             C91 44 86 40.5 79 39.5
-             C82 45.5 81.8 51.5 78 57
-             C75 50 71 45 65.5 44
-             C63.5 54 64.5 67.5 69 78.5
-             C61 75 57 67 57 57
-             C53.5 69.5 53.5 83.5 57.5 96.5"
-          fill="none" stroke="url(#lineMain)" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
-
-    <!-- Hair ribbon bow at the ponytail tie -->
-    <path d="M40 45 L29 36 L32 47 Z" fill="url(#pinkAccent)"/>
-    <path d="M40 45 L29 52 L35 55 Z" fill="url(#pinkAccent)" opacity="0.88"/>
-    <circle cx="40" cy="45.5" r="3.4" fill="#ffa3d2"/>
-
-    <!-- Subtle anime sparkle -->
-    <path d="M104 24 L105.7 28.3 L110 30 L105.7 31.7 L104 36 L102.3 31.7 L98 30 L102.3 28.3 Z"
-          fill="#ff7ab6"/>
-    <circle cx="96" cy="21" r="1.7" fill="#93c5fd" opacity="0.85"/>
+    <!-- Subtle sleek ribbon bow silhouette at the high ponytail tie -->
+    <path d="M44.5 41.5
+             C38 35 32 34 29 38.5
+             C33 41 38 42.5 43.5 43.5
+             C37 45.5 32 49.5 30 54.5
+             C35.5 53 40.5 49 45 44.5 Z"
+          fill="url(#hairAccent)"/>
   </g>
 
-  <!-- Crisp Outer Neon Gradient Rim -->
-  <rect x="8" y="8" width="112" height="112" rx="26" fill="none" stroke="url(#rim)" stroke-width="3.2"/>
+  <!-- Crisp gradient rim -->
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="none" stroke="url(#rim)" stroke-width="3.0"/>
 </svg>
