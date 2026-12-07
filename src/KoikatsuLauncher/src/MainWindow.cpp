@@ -1019,14 +1019,7 @@ void MainWindow::loadGameDirectory(const QString& dir) {
         m_gameDirEdit->setText(m_game.directory);
         m_missingDirBtn->setVisible(false);
 
-        QPixmap px;
-        if (!m_game.mainIconPath.isEmpty()) {
-            px.load(m_game.mainIconPath);
-        }
-        if (px.isNull()) {
-            px = QIcon(QStringLiteral(":/icons/koikatsu-launcher.svg")).pixmap(46, 46);
-        }
-        m_iconLabel->setPixmap(px);
+        m_iconLabel->setPixmap(QIcon(QStringLiteral(":/icons/koikatsu-launcher.svg")).pixmap(46, 46));
 
         m_launchGameBtn->setText(QStringLiteral("▶  %1").arg(m_game.displayName));
         m_launchGameBtn->setEnabled(m_game.hasMainExe());

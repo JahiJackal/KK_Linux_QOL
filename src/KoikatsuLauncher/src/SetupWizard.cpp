@@ -630,10 +630,7 @@ void SetupWizard::refreshDetectedGame(const QString& dir) {
     m_config.gameDir = m_game.isValid() ? m_game.directory : dir;
 
     if (m_game.isValid()) {
-        QPixmap px;
-        if (!m_game.mainIconPath.isEmpty()) px.load(m_game.mainIconPath);
-        if (px.isNull()) px = QIcon(QStringLiteral(":/icons/koikatsu-launcher.svg")).pixmap(54, 54);
-        m_welcomeIcon->setPixmap(px);
+        m_welcomeIcon->setPixmap(QIcon(QStringLiteral(":/icons/koikatsu-launcher.svg")).pixmap(54, 54));
         m_welcomeTitle->setText(m_game.displayName);
         m_welcomePath->setText(m_game.directory);
 

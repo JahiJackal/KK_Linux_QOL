@@ -85,7 +85,7 @@ bool DesktopInstaller::installShortcuts(
     const QString gameName = game.displayName.isEmpty() ? QStringLiteral("Koikatsu") : game.displayName;
     const QString gameDirArg = game.directory.isEmpty() ? QString() : (QStringLiteral(" --game-dir ") + quoteDesktopArg(game.directory));
 
-    // 1. Main Launcher GUI shortcut
+    // 1. Main Launcher GUI shortcut (always uses the dedicated Launcher SVG icon so it is distinct from the game)
     if (includeLauncherShortcut) {
         QString desktop;
         desktop += QStringLiteral("[Desktop Entry]\n");
@@ -96,7 +96,7 @@ bool DesktopInstaller::installShortcuts(
         if (!game.directory.isEmpty()) {
             desktop += QStringLiteral("Path=%1\n").arg(game.directory);
         }
-        desktop += QStringLiteral("Icon=%1\n").arg(mainIcon);
+        desktop += QStringLiteral("Icon=%1\n").arg(fallbackLauncherIcon);
         desktop += QStringLiteral("Categories=Game;\n");
         desktop += QStringLiteral("Terminal=false\n");
         desktop += QStringLiteral("StartupWMClass=KoikatsuLauncher\n");
