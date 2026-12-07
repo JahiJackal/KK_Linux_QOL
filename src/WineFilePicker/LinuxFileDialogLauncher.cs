@@ -596,11 +596,18 @@ namespace WineFilePicker
                 if (unixBinaryPath != null) { resolved = LinuxDialogBackend.Yad; return true; }
             }
 
-            // Auto-detect based on desktop environment
+            // Auto-detect based on desktop environment (check multiple KDE indicators since Wine may not forward XDG_CURRENT_DESKTOP)
             string desktop = (Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP") ?? string.Empty).ToUpperInvariant();
-            bool preferKde = desktop.IndexOf("KDE", StringComparison.Ordinal) >= 0 ||
+            string session = (Environment.GetEnvironmentVariable("DESKTOP_SESSION") ?? string.Empty).ToUpperInvariant();
+            bool hasKdeEnv = desktop.IndexOf("KDE", StringComparison.Ordinal) >= 0 ||
                              desktop.IndexOf("PLASMA", StringComparison.Ordinal) >= 0 ||
-                             desktop.IndexOf("LXQT", StringComparison.Ordinal) >= 0;
+                             desktop.IndexOf("LXQT", StringComparison.Ordinal) >= 0 ||
+                             session.IndexOf("PLASMA", StringComparison.Ordinal) >= 0 ||
+                             session.IndexOf("KDE", StringComparison.Ordinal) >= 0 ||
+                             !WinePathBridge.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KDE_FULL_SESSION")) ||
+                             !WinePathBridge.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("KDE_SESSION_VERSION"));
+            bool preferKde = hasKdeEnv ||
+                             (WinePathBridge.IsNullOrWhiteSpace(desktop) && UnixFileExists("/usr/bin/plasmashell"));
 
             if (preferKde)
             {
