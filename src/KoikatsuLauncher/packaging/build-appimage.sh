@@ -40,7 +40,7 @@ export OUTPUT="$PROJECT_DIR/KoikatsuLauncher-x86_64.AppImage"
 APPIMAGE_EXTRACT_AND_RUN=1 "$LINUXDEPLOY" \
     --appdir "$APPDIR" \
     --desktop-file "$PROJECT_DIR/packaging/KoikatsuLauncher.desktop" \
-    --icon-file "$PROJECT_DIR/resources/icons/koikatsu-launcher.svg" \
+    --icon-file "$PROJECT_DIR/resources/icons/koikatsu-launcher.png" \
     --plugin qt \
     --output appimage
 

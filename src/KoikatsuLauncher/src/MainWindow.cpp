@@ -50,7 +50,7 @@ MainWindow::MainWindow(const QString& initialGameDir, bool openSetupTab, QWidget
     : QMainWindow(parent)
     , m_wineManager(new WineManager(this)) {
     setWindowTitle(QStringLiteral("Koikatsu Linux Launcher"));
-    setWindowIcon(QIcon(QStringLiteral(":/icons/koikatsu-launcher.svg")));
+    setWindowIcon(QIcon(QStringLiteral(":/icons/koikatsu-launcher.png")));
     setMinimumSize(520, 420);
     resize(560, 440);
     setAcceptDrops(true);
@@ -1019,7 +1019,7 @@ void MainWindow::loadGameDirectory(const QString& dir) {
         m_gameDirEdit->setText(m_game.directory);
         m_missingDirBtn->setVisible(false);
 
-        m_iconLabel->setPixmap(QIcon(QStringLiteral(":/icons/koikatsu-launcher.svg")).pixmap(46, 46));
+        m_iconLabel->setPixmap(QIcon(QStringLiteral(":/icons/koikatsu-launcher.png")).pixmap(46, 46));
 
         m_launchGameBtn->setText(QStringLiteral("▶  %1").arg(m_game.displayName));
         m_launchGameBtn->setEnabled(m_game.hasMainExe());
@@ -1050,7 +1050,7 @@ void MainWindow::loadGameDirectory(const QString& dir) {
         m_gameTitleLabel->setText(QStringLiteral("Koikatsu Not Detected"));
         m_gameDirEdit->setText(dir);
         m_missingDirBtn->setVisible(true);
-        m_iconLabel->setPixmap(QIcon(QStringLiteral(":/icons/koikatsu-launcher.svg")).pixmap(46, 46));
+        m_iconLabel->setPixmap(QIcon(QStringLiteral(":/icons/koikatsu-launcher.png")).pixmap(46, 46));
         m_launchGameBtn->setText(QStringLiteral("▶  Koikatsu"));
         m_launchGameBtn->setEnabled(false);
         m_launchStudioBtn->setText(QStringLiteral("🎬  CharaStudio"));

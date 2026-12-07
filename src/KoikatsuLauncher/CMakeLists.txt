@@ -43,7 +43,7 @@ include(GNUInstallDirs)
 install(TARGETS KoikatsuLauncher
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
-install(FILES resources/icons/koikatsu-launcher.svg
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
-    RENAME koikatsu-launcher.svg
+install(FILES resources/icons/koikatsu-launcher.png
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps
+    RENAME koikatsu-launcher.png
 )

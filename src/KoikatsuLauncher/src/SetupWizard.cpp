@@ -46,7 +46,7 @@ SetupWizard::SetupWizard(
     , m_config(config)
     , m_setup(setup) {
     setWindowTitle(QStringLiteral("Koikatsu Linux Setup Wizard"));
-    setWindowIcon(QIcon(QStringLiteral(":/icons/koikatsu-launcher.svg")));
+    setWindowIcon(QIcon(QStringLiteral(":/icons/koikatsu-launcher.png")));
     setModal(true);
     setMinimumSize(620, 540);
     resize(650, 580);
@@ -630,7 +630,7 @@ void SetupWizard::refreshDetectedGame(const QString& dir) {
     m_config.gameDir = m_game.isValid() ? m_game.directory : dir;
 
     if (m_game.isValid()) {
-        m_welcomeIcon->setPixmap(QIcon(QStringLiteral(":/icons/koikatsu-launcher.svg")).pixmap(54, 54));
+        m_welcomeIcon->setPixmap(QIcon(QStringLiteral(":/icons/koikatsu-launcher.png")).pixmap(54, 54));
         m_welcomeTitle->setText(m_game.displayName);
         m_welcomePath->setText(m_game.directory);
 
@@ -645,7 +645,7 @@ void SetupWizard::refreshDetectedGame(const QString& dir) {
         m_doneLaunchGameBtn->setText(QStringLiteral("▶  Launch %1 Now").arg(m_game.displayName));
         m_doneLaunchGameBtn->setVisible(m_game.hasMainExe());
     } else {
-        m_welcomeIcon->setPixmap(QIcon(QStringLiteral(":/icons/koikatsu-launcher.svg")).pixmap(54, 54));
+        m_welcomeIcon->setPixmap(QIcon(QStringLiteral(":/icons/koikatsu-launcher.png")).pixmap(54, 54));
         m_welcomeTitle->setText(QStringLiteral("No Koikatsu Folder Selected"));
         m_welcomePath->setText(QStringLiteral("Select the folder containing KoikatsuSunshine.exe, Koikatu.exe, or CharaStudio.exe."));
         m_welcomeDetails->setText(QString());

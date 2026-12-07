@@ -25,10 +25,13 @@ QString DesktopInstaller::ensureInstalledIcon(const QString& resourcePath, const
     if (dataDir.isEmpty()) {
         dataDir = QDir::homePath() + QStringLiteral("/.local/share");
     }
-    const QString iconsDir = dataDir + QStringLiteral("/icons/hicolor/scalable/apps");
+    const bool isPng = resourcePath.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive);
+    const QString subDir = isPng ? QStringLiteral("/icons/hicolor/256x256/apps") : QStringLiteral("/icons/hicolor/scalable/apps");
+    const QString ext = isPng ? QStringLiteral(".png") : QStringLiteral(".svg");
+    const QString iconsDir = dataDir + subDir;
     QDir().mkpath(iconsDir);
 
-    const QString targetPath = QDir(iconsDir).filePath(iconName + QStringLiteral(".svg"));
+    const QString targetPath = QDir(iconsDir).filePath(iconName + ext);
     QFile res(resourcePath);
     if (res.open(QIODevice::ReadOnly)) {
         QSaveFile out(targetPath);
@@ -77,7 +80,7 @@ bool DesktopInstaller::installShortcuts(
     bool includeLauncherShortcut) {
     const QString appDir = applicationsDir();
     const QString launcherExe = GameDetector::launcherExecutablePath();
-    const QString fallbackLauncherIcon = ensureInstalledIcon(QStringLiteral(":/icons/koikatsu-launcher.svg"), QStringLiteral("koikatsu-linux-launcher"));
+    const QString fallbackLauncherIcon = ensureInstalledIcon(QStringLiteral(":/icons/koikatsu-launcher.png"), QStringLiteral("koikatsu-linux-launcher"));
     const QString fallbackStudioIcon = ensureInstalledIcon(QStringLiteral(":/icons/koikatsu-studio.svg"), QStringLiteral("koikatsu-linux-studio"));
 
     const QString mainIcon = !game.mainIconPath.isEmpty() ? game.mainIconPath : fallbackLauncherIcon;
