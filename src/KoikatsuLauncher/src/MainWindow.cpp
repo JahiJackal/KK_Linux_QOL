@@ -1328,52 +1328,30 @@ void MainWindow::launchTarget(const QString& targetLabel, const QString& exePath
     const bool openNativeTerminal = m_config.enableBepInEx && m_game.hasBepInEx() &&
                                     (m_config.bepinexConsoleMode == QStringLiteral("terminal"));
 
-    if (m_config.closeOnLaunch) {
-        QProcess proc;
-        proc.setProgram(cmd.program);
-        proc.setArguments(cmd.arguments);
-        proc.setWorkingDirectory(cmd.workingDirectory);
-        proc.setProcessEnvironment(cmd.environment);
-        qint64 pid = 0;
-        if (!proc.startDetached(&pid)) {
-            QMessageBox::critical(this, QStringLiteral("Launch Failed"), QStringLiteral("Failed to start %1.").arg(cmd.program));
-            return;
-        }
-        if (openNativeTerminal) {
-            WineManager::launchBepInExTerminal(m_game.directory, targetLabel + QStringLiteral(" — BepInEx"), pid);
-        }
-        qApp->quit();
+    // Always launch detached so closing the launcher never terminates Koikatsu/Studio
+    QProcess proc;
+    proc.setProgram(cmd.program);
+    proc.setArguments(cmd.arguments);
+    proc.setWorkingDirectory(cmd.workingDirectory);
+    proc.setProcessEnvironment(cmd.environment);
+    qint64 pid = 0;
+    if (!proc.startDetached(&pid)) {
+        QMessageBox::critical(this, QStringLiteral("Launch Failed"), QStringLiteral("Failed to start %1.").arg(cmd.program));
         return;
     }
 
-    auto* proc = new QProcess(this);
-    proc->setProgram(cmd.program);
-    proc->setArguments(cmd.arguments);
-    proc->setWorkingDirectory(cmd.workingDirectory);
-    proc->setProcessEnvironment(cmd.environment);
-    proc->setProcessChannelMode(QProcess::MergedChannels);
+    appendRuntimeLog(QStringLiteral("Started %1 (PID %2, detached — safe to close launcher).").arg(targetLabel).arg(pid));
 
-    connect(proc, &QProcess::readyReadStandardOutput, this, [this, proc]() {
-        const QString out = QString::fromUtf8(proc->readAllStandardOutput()).trimmed();
-        if (!out.isEmpty()) {
-            appendRuntimeLog(out);
-        }
-    });
-    connect(proc, &QProcess::finished, this, [this, proc, targetLabel](int code, QProcess::ExitStatus) {
-        appendRuntimeLog(QStringLiteral("%1 exited (code %2).").arg(targetLabel).arg(code));
-        proc->deleteLater();
-    });
-    connect(proc, &QProcess::errorOccurred, this, [this, proc, targetLabel](QProcess::ProcessError err) {
-        appendRuntimeLog(QStringLiteral("[ERROR] %1 process error (%2): %3").arg(targetLabel).arg(static_cast<int>(err)).arg(proc->errorString()));
-    });
-
-    proc->start();
-    if (openNativeTerminal && proc->waitForStarted(3000)) {
+    if (openNativeTerminal) {
         QString termMsg;
-        WineManager::launchBepInExTerminal(m_game.directory, targetLabel + QStringLiteral(" — BepInEx"), proc->processId(), &termMsg);
+        WineManager::launchBepInExTerminal(m_game.directory, targetLabel + QStringLiteral(" — BepInEx"), pid, &termMsg);
         if (!termMsg.isEmpty()) {
             appendRuntimeLog(termMsg);
         }
+    }
+
+    if (m_config.closeOnLaunch) {
+        qApp->quit();
     }
 }
 
