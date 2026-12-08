@@ -410,14 +410,16 @@ static int runSelfTests() {
     check(WineManager::writeGameLanguage(kksWithMgr, QStringLiteral("ja"), s), QStringLiteral("Write language to AutoTranslatorConfig.ini"));
     check(WineManager::readGameLanguage(kksWithMgr, s) == QStringLiteral("ja"), QStringLiteral("Verify updated language in AutoTranslatorConfig.ini"));
 
-    // 8. XRandR --listmonitors parser puts Primary (*) monitor at index 0
+    // 8. XRandR --listmonitors parser puts Primary (*) monitor at index 0 with output name
     const QString mockXrandr = QStringLiteral(
         "Monitors: 2\n"
         " 0: +DP-1 2560/480x1600/270+0+0  DP-1\n"
         " 1: +*HDMI-A-1 4800/1600x2700/900+2560+0  HDMI-A-1\n");
-    const QList<QRect> mons = WineManager::parseXrandrMonitors(mockXrandr);
-    check(mons.size() == 2 && mons[0] == QRect(2560, 0, 4800, 2700) && mons[1] == QRect(0, 0, 2560, 1600),
-          QStringLiteral("Parse xrandr --listmonitors with Primary monitor first"));
+    const QList<X11MonitorInfo> mons = WineManager::parseXrandrMonitors(mockXrandr);
+    check(mons.size() == 2 &&
+              mons[0].name == QStringLiteral("HDMI-A-1") && mons[0].isPrimary && mons[0].rect == QRect(2560, 0, 4800, 2700) &&
+              mons[1].name == QStringLiteral("DP-1") && !mons[1].isPrimary && mons[1].rect == QRect(0, 0, 2560, 1600),
+          QStringLiteral("Parse xrandr --listmonitors with Primary monitor and connector names first"));
 
     out << (failures == 0 ? "ALL TESTS PASSED\n" : QStringLiteral("%1 TEST(S) FAILED\n").arg(failures));
     return failures == 0 ? 0 : 1;

@@ -984,14 +984,38 @@ void MainWindow::populateResolutions() {
 
 void MainWindow::populateMonitors() {
     m_displayCombo->clear();
-    QList<QScreen*> screens = QGuiApplication::screens();
-    if (screens.isEmpty()) {
+    const QList<QScreen*> qtScreens = QGuiApplication::screens();
+    const QList<X11MonitorInfo> x11Monitors = WineManager::listX11Monitors();
+
+    // Prefer xrandr --listmonitors order when available: on Wayland, QGuiApplication::primaryScreen()
+    // just returns screens().first() (connector order) instead of the real KDE/compositor Primary display,
+    // whereas XWayland's xrandr matches the exact monitor numbering Wine & Unity see!
+    if (!x11Monitors.isEmpty()) {
+        for (int i = 0; i < x11Monitors.size(); ++i) {
+            const X11MonitorInfo& xm = x11Monitors[i];
+            QString resStr;
+            for (QScreen* s : qtScreens) {
+                if (s->name().compare(xm.name, Qt::CaseInsensitive) == 0) {
+                    const int w = qRound(s->geometry().width() * s->devicePixelRatio());
+                    const int h = qRound(s->geometry().height() * s->devicePixelRatio());
+                    resStr = QStringLiteral(" (%1×%2)").arg(w).arg(h);
+                    break;
+                }
+            }
+            const QString suffix = xm.isPrimary ? QStringLiteral("  ★ Primary") : QString();
+            m_displayCombo->addItem(
+                QStringLiteral("Monitor %1 — %2%3%4").arg(i + 1).arg(xm.name, resStr, suffix),
+                i);
+        }
+        return;
+    }
+
+    if (qtScreens.isEmpty()) {
         m_displayCombo->addItem(QStringLiteral("Monitor 1 (Primary)"), 0);
         return;
     }
 
-    // Match Windows / Wine / Unity monitor ordering: index 0 (Monitor 1) is always the Primary monitor.
-    // On Wayland, QGuiApplication::screens() uses connector/bind order rather than putting primary first.
+    QList<QScreen*> screens = qtScreens;
     QScreen* primary = QGuiApplication::primaryScreen();
     if (primary && screens.contains(primary)) {
         screens.removeOne(primary);

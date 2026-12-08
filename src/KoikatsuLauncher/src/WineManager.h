@@ -49,6 +49,12 @@ struct SetupOptions {
     bool forceRedownloadDxvk = false;
 };
 
+struct X11MonitorInfo {
+    QString name;
+    bool isPrimary = false;
+    QRect rect;
+};
+
 struct LaunchCommand {
     QString program;
     QStringList arguments;
@@ -70,7 +76,8 @@ public:
     static bool isDxvkInstalledInPrefix(const QString& prefixPath, QString* versionOut = nullptr);
     static bool ensureWaylandDriverRegistered(const AppConfig& config, QString* logMessage = nullptr);
     static void syncUnityMonitorRegistry(const AppConfig& config, const GameInstallation& game, int displayIndex);
-    static QList<QRect> parseXrandrMonitors(const QString& xrandrOutput);
+    static QList<X11MonitorInfo> parseXrandrMonitors(const QString& xrandrOutput);
+    static QList<X11MonitorInfo> listX11Monitors();
     static bool x11MonitorRect(int displayIndex, QRect& outRect);
     static void spawnX11WindowPlacer(const AppConfig& config, const SetupSettings& setup, const QString& exePath, QString* logMessage = nullptr);
     static bool applyBepInExConsoleSetting(const QString& gameDir, const QString& consoleMode, QString* logMessage = nullptr);

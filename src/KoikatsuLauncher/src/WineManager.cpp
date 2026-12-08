@@ -280,58 +280,65 @@ void WineManager::syncUnityMonitorRegistry(const AppConfig& config, const GameIn
     }
 }
 
-QList<QRect> WineManager::parseXrandrMonitors(const QString& xrandrOutput) {
-    QList<QRect> result;
+QList<X11MonitorInfo> WineManager::parseXrandrMonitors(const QString& xrandrOutput) {
+    QList<X11MonitorInfo> result;
     int primaryIdx = -1;
 
     static const QRegularExpression re(
-        QStringLiteral("^\\s*\\d+:\\s+\\+(\\*?)\\S+\\s+(\\d+)/\\d+x(\\d+)/\\d+\\+(-?\\d+)\\+(-?\\d+)"));
+        QStringLiteral("^\\s*\\d+:\\s+\\+(\\*?)(\\S+)\\s+(\\d+)/\\d+x(\\d+)/\\d+\\+(-?\\d+)\\+(-?\\d+)"));
 
     const QStringList lines = xrandrOutput.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     for (const QString& line : lines) {
         const auto m = re.match(line);
         if (!m.hasMatch()) continue;
         const bool isPrimary = !m.captured(1).isEmpty();
-        const int w = m.captured(2).toInt();
-        const int h = m.captured(3).toInt();
-        const int x = m.captured(4).toInt();
-        const int y = m.captured(5).toInt();
+        const QString name = m.captured(2);
+        const int w = m.captured(3).toInt();
+        const int h = m.captured(4).toInt();
+        const int x = m.captured(5).toInt();
+        const int y = m.captured(6).toInt();
         if (w > 0 && h > 0) {
             if (isPrimary) {
                 primaryIdx = result.size();
             }
-            result.append(QRect(x, y, w, h));
+            result.append(X11MonitorInfo{name, isPrimary, QRect(x, y, w, h)});
         }
     }
 
-    // Match primary-first ordering used in our Monitor dropdown
+    // Match Windows / Wine primary-first ordering (index 0 = Primary)
     if (primaryIdx > 0 && primaryIdx < result.size()) {
-        const QRect pri = result.takeAt(primaryIdx);
+        const X11MonitorInfo pri = result.takeAt(primaryIdx);
         result.prepend(pri);
     }
     return result;
+}
+
+QList<X11MonitorInfo> WineManager::listX11Monitors() {
+    if (qEnvironmentVariable("DISPLAY").isEmpty()) {
+        return {};
+    }
+    const QString xrandr = QStandardPaths::findExecutable(QStringLiteral("xrandr"));
+    if (xrandr.isEmpty()) {
+        return {};
+    }
+    QProcess proc;
+    proc.setProcessEnvironment(cleanHostEnvironment());
+    proc.start(xrandr, {QStringLiteral("--listmonitors")});
+    if (!proc.waitForFinished(2000) || proc.exitCode() != 0) {
+        return {};
+    }
+    return parseXrandrMonitors(QString::fromUtf8(proc.readAllStandardOutput()));
 }
 
 bool WineManager::x11MonitorRect(int displayIndex, QRect& outRect) {
     if (displayIndex < 0) {
         return false;
     }
-    const QString xrandr = QStandardPaths::findExecutable(QStringLiteral("xrandr"));
-    if (xrandr.isEmpty()) {
-        return false;
-    }
-    QProcess proc;
-    proc.setProcessEnvironment(cleanHostEnvironment());
-    proc.start(xrandr, {QStringLiteral("--listmonitors")});
-    if (!proc.waitForFinished(2000) || proc.exitCode() != 0) {
-        return false;
-    }
-
-    const QList<QRect> monitors = parseXrandrMonitors(QString::fromUtf8(proc.readAllStandardOutput()));
+    const QList<X11MonitorInfo> monitors = listX11Monitors();
     if (monitors.size() < 2 || displayIndex >= monitors.size()) {
         return false;
     }
-    outRect = monitors[displayIndex];
+    outRect = monitors[displayIndex].rect;
     return true;
 }
 
