@@ -16,6 +16,228 @@
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTextStream>
+#include <QThread>
+
+#include <X11/Xatom.h>
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <dlfcn.h>
+#include <algorithm>
+#include <cstring>
+
+// Lightweight X11/XWayland window placer helper (--place-window <exe> <x> <y> <w> <h> <fullscreen>).
+// Loads libX11.so.6 dynamically at runtime so Wayland-only systems have zero hard X11 dependency.
+static int runX11WindowPlacer(const QString& targetExe, int monX, int monY, int monW, int monH, bool wantFullscreen) {
+    void* lib = dlopen("libX11.so.6", RTLD_LAZY);
+    if (!lib) {
+        return 0;
+    }
+
+    using FnOpenDisplay = Display* (*)(const char*);
+    using FnCloseDisplay = int (*)(Display*);
+    using FnInternAtom = Atom (*)(Display*, const char*, Bool);
+    using FnGetWindowProperty = int (*)(Display*, Window, Atom, long, long, Bool, Atom, Atom*, int*, unsigned long*, unsigned long*, unsigned char**);
+    using FnFree = int (*)(void*);
+    using FnGetClassHint = Status (*)(Display*, Window, XClassHint*);
+    using FnGetGeometry = Status (*)(Display*, Drawable, Window*, int*, int*, unsigned int*, unsigned int*, unsigned int*, unsigned int*);
+    using FnTranslateCoordinates = Bool (*)(Display*, Window, Window, int, int, int*, int*, Window*);
+    using FnSendEvent = Status (*)(Display*, Window, Bool, long, XEvent*);
+    using FnMoveWindow = int (*)(Display*, Window, int, int);
+    using FnFlush = int (*)(Display*);
+    using FnSync = int (*)(Display*, Bool);
+    using FnSetErrorHandler = XErrorHandler (*)(XErrorHandler);
+
+    auto pOpenDisplay = reinterpret_cast<FnOpenDisplay>(dlsym(lib, "XOpenDisplay"));
+    auto pCloseDisplay = reinterpret_cast<FnCloseDisplay>(dlsym(lib, "XCloseDisplay"));
+    auto pInternAtom = reinterpret_cast<FnInternAtom>(dlsym(lib, "XInternAtom"));
+    auto pGetWindowProperty = reinterpret_cast<FnGetWindowProperty>(dlsym(lib, "XGetWindowProperty"));
+    auto pFree = reinterpret_cast<FnFree>(dlsym(lib, "XFree"));
+    auto pGetClassHint = reinterpret_cast<FnGetClassHint>(dlsym(lib, "XGetClassHint"));
+    auto pGetGeometry = reinterpret_cast<FnGetGeometry>(dlsym(lib, "XGetGeometry"));
+    auto pTranslateCoordinates = reinterpret_cast<FnTranslateCoordinates>(dlsym(lib, "XTranslateCoordinates"));
+    auto pSendEvent = reinterpret_cast<FnSendEvent>(dlsym(lib, "XSendEvent"));
+    auto pMoveWindow = reinterpret_cast<FnMoveWindow>(dlsym(lib, "XMoveWindow"));
+    auto pFlush = reinterpret_cast<FnFlush>(dlsym(lib, "XFlush"));
+    auto pSync = reinterpret_cast<FnSync>(dlsym(lib, "XSync"));
+    auto pSetErrorHandler = reinterpret_cast<FnSetErrorHandler>(dlsym(lib, "XSetErrorHandler"));
+
+    if (!pOpenDisplay || !pCloseDisplay || !pInternAtom || !pGetWindowProperty || !pFree ||
+        !pGetClassHint || !pGetGeometry || !pTranslateCoordinates || !pSendEvent ||
+        !pMoveWindow || !pFlush || !pSync || !pSetErrorHandler) {
+        dlclose(lib);
+        return 0;
+    }
+
+    // Ignore transient BadWindow errors if a window closes mid-poll
+    pSetErrorHandler([](Display*, XErrorEvent*) -> int { return 0; });
+
+    Display* dpy = pOpenDisplay(nullptr);
+    if (!dpy) {
+        dlclose(lib);
+        return 0;
+    }
+
+    const Window root = DefaultRootWindow(dpy);
+    const Atom netClientList = pInternAtom(dpy, "_NET_CLIENT_LIST", False);
+    const Atom netMoveResize = pInternAtom(dpy, "_NET_MOVERESIZE_WINDOW", False);
+    const Atom netWmState = pInternAtom(dpy, "_NET_WM_STATE", False);
+    const Atom netWmStateFullscreen = pInternAtom(dpy, "_NET_WM_STATE_FULLSCREEN", False);
+
+    auto listClients = [&]() -> QList<Window> {
+        QList<Window> out;
+        Atom actualType = None;
+        int actualFormat = 0;
+        unsigned long nitems = 0;
+        unsigned long bytesAfter = 0;
+        unsigned char* prop = nullptr;
+        if (pGetWindowProperty(dpy, root, netClientList, 0, 4096, False, XA_WINDOW,
+                               &actualType, &actualFormat, &nitems, &bytesAfter, &prop) == Success &&
+            prop) {
+            const auto* wins = reinterpret_cast<const Window*>(prop);
+            for (unsigned long i = 0; i < nitems; ++i) {
+                out.append(wins[i]);
+            }
+            pFree(prop);
+        }
+        return out;
+    };
+
+    auto matchesTarget = [&](Window w) -> bool {
+        XClassHint hint{};
+        if (!pGetClassHint(dpy, w, &hint)) {
+            return false;
+        }
+        const QString name = hint.res_name ? QString::fromLocal8Bit(hint.res_name) : QString();
+        const QString cls = hint.res_class ? QString::fromLocal8Bit(hint.res_class) : QString();
+        if (hint.res_name) pFree(hint.res_name);
+        if (hint.res_class) pFree(hint.res_class);
+
+        const QString lowerTarget = targetExe.toLower();
+        return name.compare(lowerTarget, Qt::CaseInsensitive) == 0 ||
+               cls.compare(lowerTarget, Qt::CaseInsensitive) == 0;
+    };
+
+    auto hasFullscreenState = [&](Window w) -> bool {
+        Atom actualType = None;
+        int actualFormat = 0;
+        unsigned long nitems = 0;
+        unsigned long bytesAfter = 0;
+        unsigned char* prop = nullptr;
+        bool fs = false;
+        if (pGetWindowProperty(dpy, w, netWmState, 0, 64, False, XA_ATOM,
+                               &actualType, &actualFormat, &nitems, &bytesAfter, &prop) == Success &&
+            prop) {
+            const auto* atoms = reinterpret_cast<const Atom*>(prop);
+            for (unsigned long i = 0; i < nitems; ++i) {
+                if (atoms[i] == netWmStateFullscreen) {
+                    fs = true;
+                    break;
+                }
+            }
+            pFree(prop);
+        }
+        return fs;
+    };
+
+    auto setFullscreenState = [&](Window w, bool enable) {
+        XEvent ev{};
+        ev.xclient.type = ClientMessage;
+        ev.xclient.window = w;
+        ev.xclient.message_type = netWmState;
+        ev.xclient.format = 32;
+        ev.xclient.data.l[0] = enable ? 1 : 0; // _NET_WM_STATE_ADD / REMOVE
+        ev.xclient.data.l[1] = static_cast<long>(netWmStateFullscreen);
+        ev.xclient.data.l[2] = 0;
+        ev.xclient.data.l[3] = 2; // source indication: pager/tool
+        pSendEvent(dpy, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+        pFlush(dpy);
+    };
+
+    auto moveWindowToMonitor = [&](Window w) {
+        Window dummyRoot = None;
+        int gx = 0, gy = 0;
+        unsigned int gw = 0, gh = 0, bw = 0, depth = 0;
+        if (!pGetGeometry(dpy, w, &dummyRoot, &gx, &gy, &gw, &gh, &bw, &depth)) {
+            return;
+        }
+        int absX = 0, absY = 0;
+        Window child = None;
+        pTranslateCoordinates(dpy, w, root, 0, 0, &absX, &absY, &child);
+
+        // Skip if center of window is already inside target monitor rect
+        const int centerX = absX + static_cast<int>(gw / 2);
+        const int centerY = absY + static_cast<int>(gh / 2);
+        if (centerX >= monX && centerX < (monX + monW) &&
+            centerY >= monY && centerY < (monY + monH)) {
+            return;
+        }
+
+        const bool wasFs = hasFullscreenState(w);
+        if (wasFs) {
+            setFullscreenState(w, false);
+            pSync(dpy, False);
+            QThread::msleep(120);
+        }
+
+        int targetX = monX;
+        int targetY = monY;
+        if (!wantFullscreen && !wasFs && static_cast<int>(gw) < monW && static_cast<int>(gh) < monH) {
+            targetX = monX + std::max(0, (monW - static_cast<int>(gw)) / 2);
+            targetY = monY + std::max(0, (monH - static_cast<int>(gh)) / 2);
+        }
+
+        // Send EWMH _NET_MOVERESIZE_WINDOW (StaticGravity=10, X=1<<8, Y=1<<9, pager=2<<12)
+        XEvent ev{};
+        ev.xclient.type = ClientMessage;
+        ev.xclient.window = w;
+        ev.xclient.message_type = netMoveResize;
+        ev.xclient.format = 32;
+        ev.xclient.data.l[0] = StaticGravity | (1L << 8) | (1L << 9) | (2L << 12);
+        ev.xclient.data.l[1] = targetX;
+        ev.xclient.data.l[2] = targetY;
+        ev.xclient.data.l[3] = 0;
+        ev.xclient.data.l[4] = 0;
+        pSendEvent(dpy, root, False, SubstructureRedirectMask | SubstructureNotifyMask, &ev);
+        pMoveWindow(dpy, w, targetX, targetY);
+        pSync(dpy, False);
+
+        if (wasFs) {
+            QThread::msleep(120);
+            setFullscreenState(w, true);
+            pSync(dpy, False);
+        }
+    };
+
+    const QList<Window> initialClients = listClients();
+    Window targetWin = None;
+
+    // Poll up to 25 seconds for the newly launched game window to map on XWayland/X11
+    for (int attempt = 0; attempt < 100 && targetWin == None; ++attempt) {
+        const QList<Window> clients = listClients();
+        for (Window w : clients) {
+            if (!initialClients.contains(w) && matchesTarget(w)) {
+                targetWin = w;
+                break;
+            }
+        }
+        if (targetWin == None) {
+            QThread::msleep(250);
+        }
+    }
+
+    if (targetWin != None) {
+        moveWindowToMonitor(targetWin);
+        // Re-check a couple of times over the next 3 seconds in case Unity repositions on setup.xml load
+        for (int i = 0; i < 6; ++i) {
+            QThread::msleep(500);
+            moveWindowToMonitor(targetWin);
+        }
+    }
+
+    pCloseDisplay(dpy);
+    dlclose(lib);
+    return 0;
+}
 
 // Prevent mouse-wheel scrolling over dropdowns/spinboxes from accidentally changing settings
 class NoWheelComboSpinFilter : public QObject {
@@ -188,16 +410,36 @@ static int runSelfTests() {
     check(WineManager::writeGameLanguage(kksWithMgr, QStringLiteral("ja"), s), QStringLiteral("Write language to AutoTranslatorConfig.ini"));
     check(WineManager::readGameLanguage(kksWithMgr, s) == QStringLiteral("ja"), QStringLiteral("Verify updated language in AutoTranslatorConfig.ini"));
 
+    // 8. XRandR --listmonitors parser puts Primary (*) monitor at index 0
+    const QString mockXrandr = QStringLiteral(
+        "Monitors: 2\n"
+        " 0: +DP-1 2560/480x1600/270+0+0  DP-1\n"
+        " 1: +*HDMI-A-1 4800/1600x2700/900+2560+0  HDMI-A-1\n");
+    const QList<QRect> mons = WineManager::parseXrandrMonitors(mockXrandr);
+    check(mons.size() == 2 && mons[0] == QRect(2560, 0, 4800, 2700) && mons[1] == QRect(0, 0, 2560, 1600),
+          QStringLiteral("Parse xrandr --listmonitors with Primary monitor first"));
+
     out << (failures == 0 ? "ALL TESTS PASSED\n" : QStringLiteral("%1 TEST(S) FAILED\n").arg(failures));
     return failures == 0 ? 0 : 1;
 }
 
 int main(int argc, char* argv[]) {
-    // Allow headless --self-test without an X11/Wayland display
+    // Allow headless --self-test and --place-window without creating a Qt GUI window
     for (int i = 1; i < argc; ++i) {
-        if (QString::fromLocal8Bit(argv[i]) == QStringLiteral("--self-test")) {
+        const QString arg = QString::fromLocal8Bit(argv[i]);
+        if (arg == QStringLiteral("--self-test")) {
             QCoreApplication coreApp(argc, argv);
             return runSelfTests();
+        }
+        if (arg == QStringLiteral("--place-window") && (i + 6) < argc) {
+            QCoreApplication coreApp(argc, argv);
+            return runX11WindowPlacer(
+                QString::fromLocal8Bit(argv[i + 1]),
+                QString::fromLocal8Bit(argv[i + 2]).toInt(),
+                QString::fromLocal8Bit(argv[i + 3]).toInt(),
+                QString::fromLocal8Bit(argv[i + 4]).toInt(),
+                QString::fromLocal8Bit(argv[i + 5]).toInt(),
+                QString::fromLocal8Bit(argv[i + 6]).toInt() != 0);
         }
     }
 
@@ -295,6 +537,7 @@ int main(int argc, char* argv[]) {
                 proc.setProcessEnvironment(cmd.environment);
                 qint64 pid = 0;
                 if (proc.startDetached(&pid)) {
+                    WineManager::spawnX11WindowPlacer(cfg, setup, exePath);
                     if (cfg.enableBepInEx && game.hasBepInEx() && cfg.bepinexConsoleMode == QStringLiteral("terminal")) {
                         const QString title = (target == QStringLiteral("studio") || target == QStringLiteral("charastudio"))
                                                   ? QStringLiteral("CharaStudio — BepInEx")

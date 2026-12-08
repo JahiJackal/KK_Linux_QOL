@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QRect>
 #include <QString>
 #include <QStringList>
 
@@ -69,6 +70,9 @@ public:
     static bool isDxvkInstalledInPrefix(const QString& prefixPath, QString* versionOut = nullptr);
     static bool ensureWaylandDriverRegistered(const AppConfig& config, QString* logMessage = nullptr);
     static void syncUnityMonitorRegistry(const AppConfig& config, const GameInstallation& game, int displayIndex);
+    static QList<QRect> parseXrandrMonitors(const QString& xrandrOutput);
+    static bool x11MonitorRect(int displayIndex, QRect& outRect);
+    static void spawnX11WindowPlacer(const AppConfig& config, const SetupSettings& setup, const QString& exePath, QString* logMessage = nullptr);
     static bool applyBepInExConsoleSetting(const QString& gameDir, const QString& consoleMode, QString* logMessage = nullptr);
     static QString detectLinuxTerminal();
     static bool launchBepInExTerminal(const QString& gameDir, const QString& windowTitle, qint64 gamePid, QString* logMessage = nullptr);

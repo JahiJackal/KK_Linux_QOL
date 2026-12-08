@@ -33,6 +33,7 @@ target_link_libraries(KoikatsuLauncher PRIVATE
     Qt6::Network
     Qt6::Xml
     Qt6::Svg
+    ${CMAKE_DL_LIBS}
 )
 
 target_compile_options(KoikatsuLauncher PRIVATE

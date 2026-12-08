@@ -101,7 +101,7 @@ jobs:
           sudo apt-get install -y \
             build-essential cmake ninja-build curl file libfuse2 \
             qt6-base-dev libqt6svg6-dev libqt6svg6 qmake6 \
-            libgl1-mesa-dev libxkbcommon-dev
+            libgl1-mesa-dev libxkbcommon-dev libx11-dev
 
       - name: Build, self-test & package AppImage
         run: |

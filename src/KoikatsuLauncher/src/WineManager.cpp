@@ -280,6 +280,96 @@ void WineManager::syncUnityMonitorRegistry(const AppConfig& config, const GameIn
     }
 }
 
+QList<QRect> WineManager::parseXrandrMonitors(const QString& xrandrOutput) {
+    QList<QRect> result;
+    int primaryIdx = -1;
+
+    static const QRegularExpression re(
+        QStringLiteral("^\\s*\\d+:\\s+\\+(\\*?)\\S+\\s+(\\d+)/\\d+x(\\d+)/\\d+\\+(-?\\d+)\\+(-?\\d+)"));
+
+    const QStringList lines = xrandrOutput.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (const QString& line : lines) {
+        const auto m = re.match(line);
+        if (!m.hasMatch()) continue;
+        const bool isPrimary = !m.captured(1).isEmpty();
+        const int w = m.captured(2).toInt();
+        const int h = m.captured(3).toInt();
+        const int x = m.captured(4).toInt();
+        const int y = m.captured(5).toInt();
+        if (w > 0 && h > 0) {
+            if (isPrimary) {
+                primaryIdx = result.size();
+            }
+            result.append(QRect(x, y, w, h));
+        }
+    }
+
+    // Match primary-first ordering used in our Monitor dropdown
+    if (primaryIdx > 0 && primaryIdx < result.size()) {
+        const QRect pri = result.takeAt(primaryIdx);
+        result.prepend(pri);
+    }
+    return result;
+}
+
+bool WineManager::x11MonitorRect(int displayIndex, QRect& outRect) {
+    if (displayIndex < 0) {
+        return false;
+    }
+    const QString xrandr = QStandardPaths::findExecutable(QStringLiteral("xrandr"));
+    if (xrandr.isEmpty()) {
+        return false;
+    }
+    QProcess proc;
+    proc.setProcessEnvironment(cleanHostEnvironment());
+    proc.start(xrandr, {QStringLiteral("--listmonitors")});
+    if (!proc.waitForFinished(2000) || proc.exitCode() != 0) {
+        return false;
+    }
+
+    const QList<QRect> monitors = parseXrandrMonitors(QString::fromUtf8(proc.readAllStandardOutput()));
+    if (monitors.size() < 2 || displayIndex >= monitors.size()) {
+        return false;
+    }
+    outRect = monitors[displayIndex];
+    return true;
+}
+
+void WineManager::spawnX11WindowPlacer(const AppConfig& config, const SetupSettings& setup, const QString& exePath, QString* logMessage) {
+    // Only needed on XWayland/X11 (Native Wayland & Gamescope manage their own Wayland surfaces)
+    if (config.useWineWayland || config.useGamescope || qEnvironmentVariable("DISPLAY").isEmpty()) {
+        return;
+    }
+
+    QRect monRect;
+    if (!x11MonitorRect(setup.display, monRect)) {
+        return;
+    }
+
+    const QString exeName = QFileInfo(exePath).fileName();
+    QProcess helper;
+    helper.setProgram(GameDetector::launcherExecutablePath());
+    helper.setArguments({
+        QStringLiteral("--place-window"),
+        exeName,
+        QString::number(monRect.x()),
+        QString::number(monRect.y()),
+        QString::number(monRect.width()),
+        QString::number(monRect.height()),
+        setup.fullScreen ? QStringLiteral("1") : QStringLiteral("0")
+    });
+    helper.setProcessEnvironment(QProcessEnvironment::systemEnvironment());
+    if (helper.startDetached() && logMessage) {
+        *logMessage = QStringLiteral("Watching X11/XWayland to place %1 on Monitor %2 (%3×%4+%5+%6).")
+                          .arg(exeName)
+                          .arg(setup.display + 1)
+                          .arg(monRect.width())
+                          .arg(monRect.height())
+                          .arg(monRect.x())
+                          .arg(monRect.y());
+    }
+}
+
 bool WineManager::applyBepInExConsoleSetting(const QString& gameDir, const QString& consoleMode, QString* logMessage) {
     const QString cfgPath = QDir(gameDir).filePath(QStringLiteral("BepInEx/config/BepInEx.cfg"));
     QFile file(cfgPath);

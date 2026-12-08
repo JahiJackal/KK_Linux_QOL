@@ -1468,6 +1468,12 @@ void MainWindow::launchTarget(const QString& targetLabel, const QString& exePath
 
     appendRuntimeLog(QStringLiteral("Started %1 (PID %2, detached — safe to close launcher).").arg(targetLabel).arg(pid));
 
+    QString placeMsg;
+    WineManager::spawnX11WindowPlacer(m_config, m_setup, exePath, &placeMsg);
+    if (!placeMsg.isEmpty()) {
+        appendRuntimeLog(placeMsg);
+    }
+
     if (openNativeTerminal) {
         QString termMsg;
         WineManager::launchBepInExTerminal(m_game.directory, targetLabel + QStringLiteral(" — BepInEx"), pid, &termMsg);
