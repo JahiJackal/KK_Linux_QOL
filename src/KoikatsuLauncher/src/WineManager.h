@@ -68,6 +68,7 @@ public:
     static WineStatus inspect(const AppConfig& config);
     static bool isDxvkInstalledInPrefix(const QString& prefixPath, QString* versionOut = nullptr);
     static bool ensureWaylandDriverRegistered(const AppConfig& config, QString* logMessage = nullptr);
+    static void syncUnityMonitorRegistry(const AppConfig& config, const GameInstallation& game, int displayIndex);
     static bool applyBepInExConsoleSetting(const QString& gameDir, const QString& consoleMode, QString* logMessage = nullptr);
     static QString detectLinuxTerminal();
     static bool launchBepInExTerminal(const QString& gameDir, const QString& windowTitle, qint64 gamePid, QString* logMessage = nullptr);

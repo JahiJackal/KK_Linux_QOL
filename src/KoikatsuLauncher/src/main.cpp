@@ -285,6 +285,7 @@ int main(int argc, char* argv[]) {
                 }
                 SetupSettings setup;
                 SetupXml::load(game.setupXmlPath(), setup);
+                WineManager::syncUnityMonitorRegistry(cfg, game, setup.display);
                 const LaunchCommand cmd = WineManager::buildLaunchCommand(cfg, game, setup, exePath);
 
                 QProcess proc;

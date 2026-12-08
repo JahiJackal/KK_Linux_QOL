@@ -242,6 +242,44 @@ bool WineManager::ensureWaylandDriverRegistered(const AppConfig& config, QString
     return ok;
 }
 
+void WineManager::syncUnityMonitorRegistry(const AppConfig& config, const GameInstallation& game, int displayIndex) {
+    if (displayIndex < 0) {
+        return;
+    }
+    const QString wineBin = resolveWineBinary(config.wineExecutable);
+    if (wineBin.isEmpty()) {
+        return;
+    }
+
+    QStringList regKeys;
+    if (game.edition == GameEdition::KoikatsuSunshine) {
+        regKeys << QStringLiteral("HKCU\\Software\\illusion\\KoikatsuSunshine\\KoikatsuSunshine")
+                << QStringLiteral("HKCU\\Software\\illusion\\KoikatsuSunshine\\CharaStudio");
+    } else if (game.edition == GameEdition::KoikatsuParty) {
+        regKeys << QStringLiteral("HKCU\\Software\\illusion\\Koikatsu Party\\Koikatsu Party")
+                << QStringLiteral("HKCU\\Software\\illusion\\Koikatsu Party\\CharaStudio");
+    } else {
+        regKeys << QStringLiteral("HKCU\\Software\\illusion\\koikatu\\koikatu")
+                << QStringLiteral("HKCU\\Software\\illusion\\koikatu\\CharaStudio");
+    }
+
+    QProcessEnvironment env = cleanHostEnvironment();
+    env.insert(QStringLiteral("WINEPREFIX"), config.effectiveWinePrefix());
+
+    for (const QString& key : regKeys) {
+        QProcess proc;
+        proc.setProcessEnvironment(env);
+        proc.start(wineBin, {
+            QStringLiteral("reg"), QStringLiteral("add"), key,
+            QStringLiteral("/v"), QStringLiteral("UnitySelectMonitor_h17969598"),
+            QStringLiteral("/t"), QStringLiteral("REG_DWORD"),
+            QStringLiteral("/d"), QString::number(displayIndex),
+            QStringLiteral("/f")
+        });
+        proc.waitForFinished(4000);
+    }
+}
+
 bool WineManager::applyBepInExConsoleSetting(const QString& gameDir, const QString& consoleMode, QString* logMessage) {
     const QString cfgPath = QDir(gameDir).filePath(QStringLiteral("BepInEx/config/BepInEx.cfg"));
     QFile file(cfgPath);

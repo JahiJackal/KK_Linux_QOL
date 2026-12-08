@@ -986,11 +986,11 @@ void MainWindow::populateMonitors() {
     m_displayCombo->clear();
     QList<QScreen*> screens = QGuiApplication::screens();
     if (screens.isEmpty()) {
-        m_displayCombo->addItem(QStringLiteral("Display 0 (Primary)"), 0);
+        m_displayCombo->addItem(QStringLiteral("Monitor 1 (Primary)"), 0);
         return;
     }
 
-    // Match Windows / Wine / Unity monitor ordering: Display 0 is always the Primary monitor.
+    // Match Windows / Wine / Unity monitor ordering: index 0 (Monitor 1) is always the Primary monitor.
     // On Wayland, QGuiApplication::screens() uses connector/bind order rather than putting primary first.
     QScreen* primary = QGuiApplication::primaryScreen();
     if (primary && screens.contains(primary)) {
@@ -1004,7 +1004,7 @@ void MainWindow::populateMonitors() {
         const int h = qRound(s->geometry().height() * s->devicePixelRatio());
         const QString suffix = (s == primary) ? QStringLiteral("  ★ Primary") : QString();
         m_displayCombo->addItem(
-            QStringLiteral("Display %1 — %2 (%3×%4)%5").arg(i).arg(s->name()).arg(w).arg(h).arg(suffix),
+            QStringLiteral("Monitor %1 — %2 (%3×%4)%5").arg(i + 1).arg(s->name()).arg(w).arg(h).arg(suffix),
             i);
     }
 }
@@ -1435,6 +1435,8 @@ void MainWindow::launchTarget(const QString& targetLabel, const QString& exePath
             appendRuntimeLog(waylandRegMsg);
         }
     }
+
+    WineManager::syncUnityMonitorRegistry(m_config, m_game, m_setup.display);
 
     const LaunchCommand cmd = WineManager::buildLaunchCommand(m_config, m_game, m_setup, exePath);
     const QString backendLabel = (m_config.useGamescope && m_wineStatus.gamescopeFound)
