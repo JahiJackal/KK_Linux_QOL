@@ -1,5 +1,16 @@
 # Changelog
 
+## v1.1.1
+
+### Koikatsu Linux Launcher — Multi-Monitor & XWayland Fixes
+- **Accurate Primary-First Monitor Ordering (`xrandr`)**: The Monitor dropdown now reads monitor order and the true Primary (`*`) display directly from `xrandr --listmonitors` instead of Qt6 Wayland's connector order, ensuring the launcher's monitor list matches what Wine/XWayland and Unity actually see.
+- **X11 / XWayland Window Placement Helper (`--place-window`)**: Added a lightweight background helper (dynamically loading `libX11.so.6` via `dlopen`) that watches for the newly launched Koikatsu / CharaStudio window on XWayland/X11 and moves it onto the selected monitor via EWMH `_NET_MOVERESIZE_WINDOW` — fixing Unity 2019.4 spawning Windowed/Borderless windows on the wrong monitor when the primary display isn't at `(0, 0)`.
+- **Unity Monitor Sync**: Passes Unity's 1-indexed `-monitor` CLI flag and syncs `UnitySelectMonitor_h17969598` in the Wine registry (`HKCU\Software\illusion\...`) on launch alongside `UserData/setup.xml`.
+- **Clearer Monitor Labels**: Switched the Display dropdown from 0-based (`Display 0` / `Display 1`) to human-friendly 1-based labels (`Monitor 1 — ... ★ Primary`, `Monitor 2 — ...`).
+
+### Packaging & CI
+- Added `libx11-dev` to the Ubuntu 22.04 AppImage CI workflow for the X11/XWayland window placer headers.
+
 ## v1.1.0
 
 ### New Plugin: `WineFilePicker` (`KK_WineFilePicker.dll` / `KKS_WineFilePicker.dll`)
